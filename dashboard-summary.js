@@ -47,14 +47,20 @@ function renderStatusCharts(snapshot,filters){
   }
   const values=[...groups.values()].flatMap(amounts=>[...amounts.values()]);
   const max=Math.max(1,...values);
-  el(id).innerHTML=[...groups.entries()].map(([month,amounts])=>{
+  const labels=[...new Set([...groups.values()].flatMap(amounts=>[...amounts.keys()]))].sort();
+  const palette=['#1d4ed8','#0f766e','#b45309','#7e22ce','#be123c','#334155'];
+  const colors=new Map(labels.map((label,index)=>[label,palette[index%palette.length]]));
+  const groupsHtml=[...groups.entries()].map(([month,amounts])=>{
    const monthEnd=month?new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).toISOString().slice(0,10):'';
-   const bars=[...amounts.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([label,cents])=>{
-    const body='<span>'+esc(label)+'</span><span class="trial-track"><span style="width:'+Math.round(100*cents/max)+'%"></span></span><b>'+esc(money(cents/100))+'</b>';
-    return link(filters,metric,body,{statusCategory:label,bucketFrom:month?month+'-01':'',bucketTo:monthEnd},'trial-chart-row');
+   const bars=[...amounts.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([label,cents])=>{
+    const height=Math.max(0,Math.min(100,100*cents/max));
+    const body='<span class="status-plot" aria-hidden="true"><span class="status-bar" style="--bar-height:'+height+'%;--bar-color:'+colors.get(label)+'"></span></span>'
+     +'<b>'+esc(money(cents/100))+'</b><span class="status-label">'+esc(label)+'</span>';
+    return link(filters,metric,body,{statusCategory:label,bucketFrom:month?month+'-01':'',bucketTo:monthEnd},'status-column status-column-'+kind);
    }).join('');
-   return (month?'<h4>'+esc(month)+'</h4>':'')+bars;
-  }).join('')||'<p>No matching invoices in this period.</p>';
+   return '<section class="status-plot-group"><div class="status-plot-row">'+bars+'</div>'+(month?'<h4>'+esc(month)+'</h4>':'')+'</section>';
+  }).join('');
+  el(id).innerHTML=groupsHtml?'<div class="status-plot-groups">'+groupsHtml+'</div>':'<p>No matching invoices in this period.</p>';
  }
 }
 function setBusy(busy){el('refreshButton').disabled=busy;for(const panel of document.querySelectorAll('.trial-results')){panel.hidden=busy;panel.setAttribute('aria-busy',String(busy));}if(busy)el('kpis').textContent='Loading financial summary...';el('dashboardExport').disabled=busy;}
