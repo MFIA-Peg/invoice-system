@@ -1,17 +1,22 @@
 <!DOCTYPE html>
 <html lang="en"><head>
-<style>html{font-size:18px}.status-chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.status-chart-grid > .chart-card{grid-column:auto!important;min-width:0;padding:14px;background:#fff;border:1px solid #dce5f0;border-radius:12px}
-.status-chart-grid .chart-card h3{margin:0 0 8px;font-size:14px;color:#17243a}
-.status-chart-grid .status-chart-note{padding:9px;color:#475569;margin:0;font-size:12px}
-.status-legend{display:flex;flex-wrap:wrap;gap:4px 12px;align-content:flex-start;list-style:none;padding:0;margin:0 0 10px;min-height:28px;font-size:10px;color:#334155}
+<style>html{font-size:18px}.comparison-layout{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:14px}
+.comparison-layout > .panel{min-width:0;margin-bottom:14px;padding:14px 16px}
+.comparison-layout h2{font-size:16px;margin:0 0 7px}
+.comparison-layout h3{font-size:13px;margin:9px 0 3px}
+.comparison-layout .comparison-family+.comparison-family{margin-top:10px;border-top:1px solid #e2e8f0;padding-top:5px}
+#dashboardAlertsPanel #invoiceAlerts{display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto}
+#dashboardAlertsPanel .invoice-alert{flex:1 0 125px;min-width:0;padding:8px 10px}
+#dashboardAlertsPanel .alert-heading,#dashboardAlertsPanel .alert-value{white-space:nowrap}
+.comparison-layout .status-chart-note{padding:9px;color:#475569;margin:0;font-size:12px}
+.status-legend{display:flex;flex-wrap:wrap;gap:4px 12px;align-content:flex-start;list-style:none;padding:0;margin:0 0 10px;min-height:14px;font-size:10px;color:#334155}
 .status-legend li{display:flex;align-items:center;gap:4px}
 .status-key{width:8px;height:8px;flex:none;border-radius:2px;background:var(--series-color)}
 .status-chart-body{display:grid;grid-template-columns:37px minmax(0,1fr);gap:6px;position:relative}
-.status-axis{height:112px;display:flex;flex-direction:column;justify-content:space-between;position:relative;color:#52637b;font-size:10px;font-variant-numeric:tabular-nums;text-align:right}
+.status-axis{height:83px;display:flex;flex-direction:column;justify-content:space-between;position:relative;color:#52637b;font-size:10px;font-variant-numeric:tabular-nums;text-align:right}
 .status-axis span{position:absolute;right:0;top:calc(var(--tick)*25%);line-height:1;transform:translateY(-50%)}
 .status-groups{display:grid;grid-template-columns:repeat(var(--group-count),minmax(0,1fr));min-width:0}
-.status-group{display:grid;grid-template-rows:112px 18px;min-width:0;gap:5px}
+.status-group{display:grid;grid-template-rows:83px 18px;min-width:0;gap:5px}
 .status-bars{display:flex;justify-content:center;align-items:stretch;gap:1px;padding:0 1px;background:repeating-linear-gradient(to top,#e4ebf4 0 1px,transparent 1px 25%);border-bottom:1px solid #9aacc3}
 .status-column,.status-empty-slot{flex:1;min-width:0;max-width:40px;height:100%;display:flex;align-items:flex-end;justify-content:center;position:relative;text-decoration:none}
 .status-bar{width:89%;height:var(--bar-height);border-radius:4px 4px 0 0;background:var(--series-color)}
@@ -19,13 +24,13 @@
 .status-column:focus-visible{outline:2px solid #172554;outline-offset:1px;z-index:2;border-radius:3px}
 .status-month{margin:0;text-align:center;color:#475569;font-size:10px;white-space:nowrap;font-weight:600;line-height:14px}
 .status-chart-value{margin:5px 0 0 43px;font-size:11px;line-height:14px;color:#334155;min-height:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.status-total .status-group{grid-template-rows:112px auto}
+.status-total .status-group{grid-template-rows:83px auto}
 .status-total .status-bars{gap:clamp(5px,1vw,14px)}
 .status-total .status-column{max-width:88px}
 .status-total .status-bar{max-width:50px}
 .status-totals{display:flex;justify-content:center;gap:clamp(5px,1vw,14px)}
 .status-totals span{flex:1;max-width:88px;min-width:0;text-align:center;font-size:10px;color:#334155;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-@media(max-width:850px){.status-chart-grid{grid-template-columns:1fr}}
+@media(max-width:850px){.comparison-layout{grid-template-columns:1fr}}
 </style><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Power Energy — Financial Dashboard</title>
 
 <style>
@@ -77,8 +82,8 @@ button{border-radius:9px;min-height:40px}button:focus-visible,a:focus-visible{ou
 .trial-card{display:block;text-decoration:none;color:inherit}.trial-card:hover,.trial-card:focus-visible{outline:2px solid #2563eb;outline-offset:-2px;background:#eff6ff}.trial-card .sub,.pe-billing-split{font-size:11px;color:#64748b;margin-top:6px}.invoice-alert{text-decoration:none;color:inherit}.trial-chart-row,.trial-group-row{display:grid;grid-template-columns:minmax(100px,40%) 1fr max-content;gap:9px;align-items:center;text-decoration:none;color:#14263d;padding:8px 0;font-size:11px}.trial-chart-row:hover,.trial-group-row:hover{background:#eff6ff}.trial-track{display:block;background:#e2e8f0;height:12px;border-radius:3px;overflow:hidden}.trial-track>span{display:block;height:100%;background:#0f766e}.trial-chart-row b,.trial-group-row b{font-variant-numeric:tabular-nums;white-space:nowrap}.trial-group-row>span:first-child{overflow-wrap:anywhere}#trialGroupGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.trial-group{min-width:0;border:1px solid #e2e8f0;border-radius:8px;padding:12px}.trial-group h3{font-size:15px;margin:0}.trial-group p{font-size:11px}.trial-group-list{max-height:420px;overflow:auto}.trial-results[hidden]{display:none!important}.pe-monthly-wrap{overflow-x:auto}.pe-monthly-wrap svg{display:block;width:100%;height:auto}.pe-monthly-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px}.pe-monthly-legend span:before{content:'';display:inline-block;width:9px;height:9px;background:var(--series);margin-right:5px}.chart-box{height:auto;min-height:150px}.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:1000px){#trialGroupGrid{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="access-control.js?v=20261124trial1"></script>
-<script src="dashboard-context.js?v=20261129comparison3"></script>
-<script src="searchable-selects.js?v=20261118a" defer></script><link rel="stylesheet" href="dashboard-compact.css?v=20261124compact2"><link rel="stylesheet" href="invoice-progress-donuts.css?v=20261124compact2"><link rel="stylesheet" href="access-date-filters.css?v=20261125dates1"><script src="access-date-filters.js?v=20261125dates1" defer></script></head><body>
+<script src="dashboard-context.js?v=20261129comparison4"></script>
+<script src="searchable-selects.js?v=20261118a" defer></script><link rel="stylesheet" href="dashboard-compact.css?v=20261124compact2"><link rel="stylesheet" href="access-date-filters.css?v=20261125dates1"><script src="access-date-filters.js?v=20261125dates1" defer></script></head><body>
 <header id="pe-global-nav"><div class="pe-nav-inner"><nav class="pe-nav-links" aria-label="Main navigation"><a href="dashboard.html" aria-current="page">Dashboard</a><a href="companies.html">Customers</a><a href="departments.html">Departments</a><a href="projects.html">Projects</a><a href="purchase-orders.html">Purchase Orders</a><a href="invoices.html">Invoices</a><a href="collections.html">Collections</a><a href="reports.html">Reports</a><a id="usersLink" href="system-management.html" hidden>System Administration</a></nav><div class="pe-nav-account"><button type="button" onclick="logoutUser()" title="Sign Out" aria-label="Sign Out">⏻</button></div></div></header><main class="wrap dashboard-content">
 <section class="dashboard-header"><div><h1>Financial Dashboard</h1><div id="signedInUser" class="muted">Checking session...</div></div><div class="actions"><button class="green" type="button" onclick="openReport()" id="dashboardExport" title="Open Filtered Report" aria-label="Open Filtered Report">⇩</button><button class="secondary" onclick="loadSummary()" id="refreshButton" title="Refresh" aria-label="Refresh">↻</button></div></section>
 <section class="panel" id="dashboardFilters"><h2>Filter financial activity</h2><div class="filters">
@@ -92,24 +97,20 @@ button{border-radius:9px;min-height:40px}button:focus-visible,a:focus-visible{ou
 <div><label for="dueFromDate">Due Date From</label><input type="date" id="dueFromDate"></div>
 <div><label for="dueToDate">Due Date To</label><input type="date" id="dueToDate"></div></div>
 <p class="muted" style="font-size:11px;margin:4px 0 8px">Due Date filters apply to all matching invoices, using approval date + payment terms when needed. Period follows each measure’s date. A blank Period defaults to the current year; with a Due Date range alone, all activity dates for those invoices are included. Retention and Pending Approval ignore Period; Draft includes invoice dates through today.</p>
-<div class="actions"><button onclick="loadSummary()" title="Apply Filters" aria-label="Apply Filters">✓</button><button class="secondary" onclick="clearFilters()" title="Clear Filters" aria-label="Clear Filters">⟲</button><button id="clearAttention" class="secondary" type="button" title="Clear Alert Selection" aria-label="Clear Alert Selection" hidden>×</button><a class="btn" href="invoices.html" title="Open Invoices" aria-label="Open Invoices">↗</a><a class="btn" href="closed-records.html" title="Closed Records" aria-label="Closed Records">▣</a></div><div id="dashboardFilterError" role="alert"></div></section>
-<section class="panel trial-results" id="dashboardAlertsPanel" hidden><h2>Invoice alerts</h2><p class="muted" style="font-size:12px">Select an alert to filter the charts here. Unresolved alerts include previous years and ignore the financial period. Draft checks use the recorded invoice date, not the collection due date.</p><div id="invoiceAlerts" class="dashboard-alerts" aria-live="polite"></div></section>
+<div class="actions"><button onclick="loadSummary()" title="Apply Filters" aria-label="Apply Filters">✓</button><button class="secondary" onclick="clearFilters()" title="Clear Filters" aria-label="Clear Filters">⟲</button><a class="btn" href="invoices.html" title="Open Invoices" aria-label="Open Invoices">↗</a><a class="btn" href="closed-records.html" title="Closed Records" aria-label="Closed Records">▣</a></div><div id="dashboardFilterError" role="alert"></div></section>
+<section class="panel trial-results" id="dashboardAlertsPanel" hidden><h2>Invoice alerts</h2><p class="muted" style="font-size:12px">Select an alert to open its report.</p><div id="invoiceAlerts" class="dashboard-alerts" aria-live="polite"></div></section>
 <section class="panel" id="dashboardSummaryPanel"><h2>Financial Summary</h2><div class="kpis" id="kpis"><div class="muted">Loading financial data...</div></div><div class="note" id="status"></div></section>
 <section class="panel trial-results" hidden><h2>Receivables and cash collections</h2><p id="financialAsOf" class="muted"></p><div id="financialIndicators" class="kpis"></div></section>
-<section class="panel trial-results" id="invoiceProgress" hidden><h2>Invoice Progress</h2><div id="invoiceProgressGrid"></div></section>
-<section class="panel trial-results" hidden>
-<h2>Invoice and payment status</h2>
-<p class="muted">Amounts include VAT and are grouped by invoice date. Drafts use their planned issue date. Payment charts include issued invoices and group overdue invoices separately. Open balances are shown in Overdue Receivables.</p>
-<div class="status-chart-grid">
-<section class="chart-card"><h3>Monthly invoice status</h3><div id="monthlyInvoiceStatus"></div></section>
-<section class="chart-card"><h3>Monthly collection status</h3><div id="monthlyPaymentStatus"></div></section>
-<section class="chart-card"><h3>Total invoice status</h3><div id="totalInvoiceStatus"></div></section>
-<section class="chart-card"><h3>Total payment status</h3><div id="totalPaymentStatus"></div></section>
-</div></section>
-
-<section class="panel trial-results" hidden><h2>Receivables and order coverage</h2><div class="charts">
-<article class="chart-card"><h3>Collections and advances</h3><div class="note">Both use the actual payment date. Invoice collections exclude advance payments.</div><div class="chart-box"><div id="collectionChart"></div></div></article>
-<article class="chart-card"><h3>Net collectible and retention</h3><div class="note">Net collectible follows due date and excludes settled amounts, allocated advances and unreleased retention. Retention covers all issued and approved invoices, without a financial-period restriction.</div><div class="chart-box"><div id="overdueChart"></div></div></article>
-<article class="chart-card"><h3>Purchase order value and invoicing including VAT</h3><div class="note">Selected period: PO value by PO date; invoicing by approval date, including invoices on older POs. Open balance is for POs dated in the period, after issued billing through the report end. Undated POs are excluded.</div><div class="chart-box"><div id="poChart"></div></div></article>
-</div></section>
-<section class="panel trial-results" hidden id="dashboardGroupedTotals"><h2>Grouped Totals</h2><p class="muted" id="trialGroupNote"></p><div id="trialGroupGrid"></div></section></main><script src="invoice-progress-donuts.js?v=20261125r57"></script><script src="dashboard-summary.js?v=20261129comparison3"></script></body></html>
+<div class="comparison-layout trial-results" hidden>
+<section class="panel"><h2>Monthly comparison</h2>
+<div class="comparison-family"><h3>Invoice status · invoice date</h3><div id="monthlyInvoiceStatus"></div></div>
+<div class="comparison-family"><h3>Due status · due date</h3><div id="monthlyDueStatus"></div></div>
+<div class="comparison-family"><h3>Collection status · payment or due date</h3><div id="monthlyCollectionStatus"></div></div>
+<p class="muted" style="font-size:11px">Collected amounts follow the payment date. Uncollected and overdue balances follow the due date.</p>
+</section>
+<section class="panel"><h2>Total comparison</h2>
+<div class="comparison-family"><h3>Invoice status</h3><div id="totalInvoiceStatus"></div></div>
+<div class="comparison-family"><h3>Due status</h3><div id="totalDueStatus"></div></div>
+<div class="comparison-family"><h3>Collection status</h3><div id="totalCollectionStatus"></div></div>
+</section>
+</div></main><script src="dashboard-summary.js?v=20261129comparison4"></script></body></html>

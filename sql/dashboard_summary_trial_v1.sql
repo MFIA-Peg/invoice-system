@@ -217,8 +217,9 @@ begin
       r.amount::numeric
     from receipts r join live i on i.id=r.invoice_id where i.workflow<>'draft' and r.collection_date::date<=least(v_report_date,v_today)
     union all
-    select 'actual', null, null, p.po_no, p.id, a.payment_date::date, 'Legacy advance collection', a.amount::numeric
+    select measures.key, null, null, p.po_no, p.id, a.payment_date::date, 'Legacy advance collection', a.amount::numeric
     from advances a join order_scope p on p.id=a.po_id
+    cross join (values ('actual'),('advances')) measures(key)
   ),
   financial_summary as (
     select measure,round(sum(round(amount,2)),2) as amount,count(*) as count
@@ -234,31 +235,57 @@ begin
       'historicalUnavailable',v_report_date<v_today and NOT coalesce((select public.can_read_module('collections')),false)
     ) as value
   ),
-  status_events as (
-    select to_char(invoice_date, 'YYYY-MM') as month, 'invoice' as kind,
-      case when lower(btrim(coalesce(status,''))) in ('bad debit','bad debits')
-        then 'Bad Debits' else coalesce(nullif(btrim(status),''),'Unspecified') end as label, billing_total as amount
-    from chart_live where invoice_date is not null
-      and (v_start is null or invoice_date >= v_start) and (v_end is null or invoice_date <= v_end)
+  comparison_unfiltered as (
+    select 'invoice' as kind, i.id, i.invoice_no, i.po_no, i.order_id,
+      i.invoice_date as event_date,
+      case i.workflow when 'draft' then 'Not Issued' when 'waiting' then 'Not Approved' else 'Approved' end as category,
+      i.billing_total::numeric as amount
+    from live i
     union all
-    select to_char(invoice_date, 'YYYY-MM'), 'payment', case when overdue then 'Overdue' else payment end, billing_total
-    from chart_live where workflow = 'issued' and invoice_date is not null
-      and (v_start is null or invoice_date >= v_start) and (v_end is null or invoice_date <= v_end)
+    select 'due', o.id, o.invoice_no, o.po_no, o.order_id, o.event_date,
+      case when o.category='Retention' then 'Retained' when o.event_date<v_report_date then 'Overdue'
+        when o.event_date=v_report_date then 'Due' else 'Not Due' end, o.amount::numeric
+    from obligations o where o.amount>.005
+    union all
+    select 'collection', r.id, r.invoice_no, r.po_no, r.order_id, r.event_date, 'Collected', r.amount
+    from financial_rows r where r.measure='actual' and r.event_date<=least(v_today,v_report_date)
+    union all
+    select 'collection', o.id, o.invoice_no, o.po_no, o.order_id, o.event_date,
+      case when o.event_date<v_report_date then 'Overdue' else 'Not Collected' end, o.amount::numeric
+    from obligations o where o.amount>.005
   ),
-  status_sums as (
-    select month, kind, label, round(sum(amount)::numeric, 2) as amount
-    from status_events group by month, kind, label
+  comparison_rows as materialized (
+    select r.*,round(r.amount,2) as rounded_amount
+    from comparison_unfiltered r
+    where (r.event_date is not null
+      and (v_start is null or r.event_date>=v_start) and (v_end is null or r.event_date<=v_end))
+      or (r.event_date is null and v_from is null and v_to is null)
   ),
-  status_series as (
-    select coalesce(jsonb_agg(to_jsonb(status_sums) order by month, kind, label), '[]'::jsonb) as value
-    from status_sums
+  comparison_sums as (
+    select coalesce(to_char(event_date,'YYYY-MM'),'undated') as month,kind,category as label,
+      sum(rounded_amount) as amount
+    from comparison_rows group by 1,2,3
+  ),
+  comparison_data as (
+    select jsonb_build_object(
+      'series',coalesce((select jsonb_agg(to_jsonb(s) order by month,kind,label) from comparison_sums s),'[]'::jsonb),
+      'rows',coalesce((select jsonb_agg(to_jsonb(r) order by event_date nulls last,invoice_no,category)
+        from (
+          select id,invoice_no,po_no,order_id,event_date,category,rounded_amount as amount
+          from comparison_rows where kind=p_filters->>'comparisonKind' and category=p_filters->>'comparisonCategory'
+            and (case when p_filters->>'comparisonUndated'='true' then event_date is null else
+              (nullif(p_filters->>'comparisonFrom','') is null or event_date>=nullif(p_filters->>'comparisonFrom','')::date)
+              and (nullif(p_filters->>'comparisonTo','') is null or event_date<=nullif(p_filters->>'comparisonTo','')::date)
+            end)
+        ) r),'[]'::jsonb)
+    ) as value
   ),
   choices as (select distinct customer,department,project from invoices union select customer_label,department_label,project_label from po union select coalesce(nullif(btrim(company),''),'Unassigned'),coalesce(nullif(btrim(department),''),'Unassigned'),coalesce(nullif(btrim(project_name),''),'Unassigned') from pr where not exists(select 1 from po where po.project_id=pr.id)),
   choice_json as (select coalesce(jsonb_agg(to_jsonb(c) order by customer,department,project),'[]'::jsonb) as value from choices c),
   status_json as (select coalesce(jsonb_agg(s order by s),'[]'::jsonb) as value from (select distinct case when lower(btrim(status)) in ('bad debit','bad debits') then 'Bad Debits' else btrim(status) end as s from invoices where nullif(btrim(status),'') is not null) st)
   select jsonb_build_object('version',1,'asOf',v_today,'reportDate',v_report_date,'year',extract(year from v_today)::integer,'allPeriods',v_all_dates,'groupMetric',p_group_metric,
-    'chartFocus',v_focus,'chartTotals',chart_totals.value,'progress',progress_json.value,'totals',totals.value,'counts',counts.value,'alerts',alerts.value,'groups',group_json.value,'monthly',month_json.value,'statusSeries',status_series.value,'financial',financial_json.value,'choices',choice_json.value,'invoiceStatuses',status_json.value)
-    into v_result from totals,counts,alerts,group_json,month_json,choice_json,status_json,progress_json,chart_totals,status_series,financial_json;
+    'chartFocus',v_focus,'chartTotals',chart_totals.value,'progress',progress_json.value,'totals',totals.value,'counts',counts.value,'alerts',alerts.value,'groups',group_json.value,'monthly',month_json.value,'comparison',comparison_data.value,'financial',financial_json.value,'choices',choice_json.value,'invoiceStatuses',status_json.value)
+    into v_result from totals,counts,alerts,group_json,month_json,choice_json,status_json,progress_json,chart_totals,comparison_data,financial_json;
   return v_result;
 end;
 $function$;
