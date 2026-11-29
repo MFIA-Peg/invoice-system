@@ -15,7 +15,7 @@ function mount(){if(!context)return;
  el('returnDashboard').href=(C.dashboardUrl||C.trialUrl)(context.returnFilters);el('dashboardContextSummary').hidden=false;}
 
 function filters(){return C.clean({company:el('fCompany').value,department:el('fDepartment').value,project:el('fProject').value,from:el('fFrom').value,to:el('fTo').value,dueFrom:el('fDueFrom').value,dueTo:el('fDueTo').value,invoiceStatus:el('fInvoiceStatus').value,paymentStatus:el('fStatus').value,attention:context.filters.attention,focus:context.filters.focus});}
-function renderKpiReport(rows,transactionTable){
+function renderKpiReport(rows){
  const invoiceIds=new Set(rows.filter(row=>row.id!=null).map(row=>text(row.id)));
  const orderIds=new Set(rows.filter(row=>row.order_id!=null).map(row=>text(row.order_id)));
  const records=PEAnnual.records();
@@ -25,27 +25,33 @@ function renderKpiReport(rows,transactionTable){
  fp.projects=records.projects.filter(project=>projectIds.has(text(project.id)));
  render();
  const table=el('invoiceTable').querySelector('table');
- if(table&&fp.invoices.length){
-  const contributions=invoiceAmounts();
-  const head=document.createElement('th');head.textContent='KPI Amount Incl VAT';
-  table.tHead.rows[0].append(head);
-  for(const [index,row] of [...table.tBodies[0].rows].entries()){
-   const cell=row.insertCell();
-   cell.className='num';
-   cell.textContent=money(contributions.get(text(fp.invoices[index].id))||0);
-  }
-  PEReportTotals.refresh(table);
+ if(!table||!rows.length)return;
+ const unlinked=rows.filter(row=>row.id==null);
+ const contributions=invoiceAmounts();
+ const headers=table.tHead.rows[0];
+ const poIndex=[...headers.cells].findIndex(cell=>cell.textContent.trim()==='PO No.');
+ const head=document.createElement('th');head.textContent='KPI Amount Incl VAT';
+ headers.append(head);
+ const body=table.tBodies[0];
+ body.querySelector('[data-report-empty]')?.remove();
+ for(const [index,row] of [...body.rows].entries()){
+  const cell=row.insertCell();
+  cell.className='num';
+  cell.textContent=money(contributions.get(text(fp.invoices[index].id))||0);
  }
- const breakdown=document.createElement('details');
- breakdown.className='report-kpi-breakdown';
- const heading=document.createElement('summary');
- heading.textContent='Rows included in this KPI';
- breakdown.append(heading);
- const body=document.createElement('div');
- body.innerHTML=transactionTable;
- breakdown.append(body);
- breakdown.open=rows.some(row=>row.id==null);
- el('invoiceTable').append(breakdown);
+ for(const entry of unlinked){
+  const row=body.insertRow();
+  row.dataset.kpiOrderEntry='true';
+  for(let index=0;index<headers.cells.length;index++)row.insertCell();
+  const date=document.createElement('small');
+  date.textContent=entry.event_date?' · '+entry.event_date:'';
+  row.cells[0].append(document.createTextNode(entry.category),date);
+  if(poIndex>=0)row.cells[poIndex].innerHTML=PEReportRecord.link('po',fp.pos.find(order=>text(order.id)===text(entry.order_id)),entry.po_no);
+  const amount=row.cells[row.cells.length-1];
+  amount.className='num';
+  amount.textContent=money(entry.amount);
+ }
+ PEReportTotals.refresh(table);
 }
 
 function getFinancialRows(f,name){
@@ -67,12 +73,8 @@ function getFinancialRows(f,name){
   const records=new Map(PEAnnual.records().invoices.map(invoice=>[text(invoice.id),invoice]));
   detailRows=(source||[]).filter(row=>(!row.id||!records.has(text(row.id))||PEReportState.matches(records.get(text(row.id))))&&(!order||row.po_no===order)&&
    (!search||[row.invoice_no,row.po_no,row.category].join(' ').toLowerCase().includes(search)));
-  const rows=detailRows.map(row=>'<tr><td>'+(row.id?PEReportRecord.link('invoice',row,row.invoice_no):'')+'</td><td>'+
-   PEReportRecord.link('po',PEAnnual.records().orders.find(po=>text(po.id)===text(row.order_id)),row.po_no)+'</td><td>'+
-   esc(row.category)+'</td><td>'+esc(row.event_date)+'</td><td class="num">'+esc(money(row.amount))+'</td></tr>');
-  const transactionTable=PEReportTotals.render(['Invoice No.','PO No.','Entry','Date','Amount Incl VAT'],rows);
-  renderKpiReport(detailRows,transactionTable);
-  el('filterCount').textContent=rows.length+' financial entries';
+  renderKpiReport(detailRows);
+  el('filterCount').textContent=detailRows.length+' financial entries';
   const amount=PEAnnual.round(detailRows.reduce((total,row)=>total+Number(row.amount),0));
   el('dashboardContextSummary').textContent=name+(kind?' · '+context.statusCategory:'')+' · '+money(amount)+' · As of '+data.reportDate;
   showError('');
@@ -111,8 +113,19 @@ function exportCash(kind){
  if(financialMetrics[context?.metric]||comparisonKinds[context?.metric]){
   if(kind==='invoices'&&!detailRows.some(row=>row.id==null)&&!['Advances Received','Actual Cash Collections'].includes(context.metric))return false;
   if(kind!=='invoices'||!PEAccess.can('invoices','view'))return true;
-  const rows=[['Invoice No.','PO No.','Entry','Date','Amount Incl VAT'],...detailRows.map(row=>[row.invoice_no,row.po_no,row.category,row.event_date,row.amount])];
-  const ordered=global.PEReportColumns?.exportRows('invoices',rows)||rows;
+  const byInvoice=new Map();
+  const unlinked=[];
+  for(const entry of detailRows){
+   if(entry.id==null){unlinked.push([entry]);continue;}
+   const id=text(entry.id);
+   if(!byInvoice.has(id))byInvoice.set(id,[]);
+   byInvoice.get(id).push(entry);
+  }
+  const groups=fp.invoices.map(invoice=>byInvoice.get(text(invoice.id))||[]).concat(unlinked);
+  const indexes=global.PEReportColumns?.indexes('invoiceTable');
+  const visible=indexes?indexes.map(index=>groups[index]||[]):groups;
+  const ordered=[['Invoice No.','PO No.','Entry','Date','Amount Incl VAT'],
+   ...visible.flat().map(row=>[row.invoice_no,row.po_no,row.category,row.event_date,row.amount])];
   const safe=value=>'"'+text(value).replace(/^[\s]*[=+@-]/,match=>"'"+match).replace(/"/g,'""')+'"';
   const csv='\uFEFF'+PEReportTotals.withTotals(ordered).map(row=>row.map(safe).join(',')).join('\r\n');
   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));
