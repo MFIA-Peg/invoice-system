@@ -68,6 +68,12 @@
     const badDebt=isBadDebt(invoice),writtenOff=badDebt?round(remaining-retention):0,balance=badDebt?0:round(remaining-retention),d=due(invoice),overdue=d&&d<today?balance:0,notDue=round(balance-overdue);
     return {net,vat,total,payableTotal,advance,advanceEx,collected,remaining,retention,balance,overdue,notDue,badDebt,writtenOff};
   }
+  function billingMetrics(invoice,order=orderFor(invoice)) {
+    const m=metrics(invoice,order);
+    if(!invoice.advance_invoice_id)return {net:m.net,vat:m.vat,total:m.total};
+    const net=round(m.net-m.advanceEx);
+    return {net,vat:round(m.payableTotal-net),total:m.payableTotal};
+  }
   function unique(rows) {const seen=new Set();return rows.filter(row=>row.id==null||!seen.has(String(row.id))&&seen.add(String(row.id)));}
   function snapshot(scope = {}) {
     refreshClock();
@@ -97,7 +103,7 @@
     const overdueInvoices=issued.filter(i=>due(i)&&due(i)<reportDate&&(!periodFrom||due(i)>=periodFrom)&&(!periodTo||due(i)<=periodTo)&&(!i.approval_date||date(i.approval_date)<=reportDate));
     const overdueToDate=round(overdueInvoices.reduce((v,i)=>v+metrics(i).balance,0));
     const totals={overdueToDate,billed:0,billedNet:0,billedVat:0,collections:0,advances:0,collectible:0,pending:0,retention:0,draft:0};
-    for(const i of billed){const m=metrics(i);totals.billed+=m.total;totals.billedNet+=m.net;totals.billedVat+=m.vat;}
+    for(const i of billed){const m=billingMetrics(i);totals.billed+=m.total;totals.billedNet+=m.net;totals.billedVat+=m.vat;}
     totals.collectible=collectibleInvoices.reduce((v,i)=>v+metrics(i).balance,0);
     totals.retention=retentionInvoices.reduce((v,i)=>v+metrics(i).retention,0);
     totals.overdueRetention=overdueRetentionInvoices.reduce((v,i)=>v+metrics(i).retention,0);
@@ -112,7 +118,7 @@
       notDue:round(collectibleInvoices.reduce((v,i)=>v+metrics(i).notDue,0)),overdue:overdueToDate});
     const orders=unique(data.orders).filter(p=>(!orderScopeIds||orderScopeIds.has(String(p.id)))&&dimension(p,p)&&(!p.po_date||date(p.po_date)<=reportDate));
     const billedByOrder=new Map();
-    for(const i of unique(data.invoices)){if(!isIssued(i)||!i.approval_date||date(i.approval_date)>reportDate)continue;const po=orderFor(i);if(!po)continue;const key=String(po.id);billedByOrder.set(key,(billedByOrder.get(key)||0)+metrics(i,po).total);}
+    for(const i of unique(data.invoices)){if(!isIssued(i)||!i.approval_date||date(i.approval_date)>reportDate)continue;const po=orderFor(i);if(!po)continue;const key=String(po.id);billedByOrder.set(key,(billedByOrder.get(key)||0)+billingMetrics(i,po).total);}
     const poValue=round(orders.reduce((v,p)=>v+orderGross(p),0));
     const remaining=round(orders.reduce((v,p)=>v+Math.max(0,orderGross(p)-(billedByOrder.get(String(p.id))||0)),0));
     const poInvoiced=round(orders.reduce((v,p)=>v+(billedByOrder.get(String(p.id))||0),0));
@@ -188,7 +194,7 @@
     global.PEKPIFilter?.bind(host,s,scope);
     return s;
   }
-  global.PEAnnual = {load, render, chart, snapshot, get year(){return year;}, inYear, due, metrics,workflow,isIssued,isBadDebt,isRetainedInvoice,orderGross,orderFor,round,records: () => data};
+  global.PEAnnual = {load, render, chart, snapshot, get year(){return year;}, inYear, due, metrics,billingMetrics,workflow,isIssued,isBadDebt,isRetainedInvoice,orderGross,orderFor,round,records: () => data};
 })(window);
 
 (function(global){

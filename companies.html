@@ -182,7 +182,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,Segoe UI,Arial,sa
 :where(button,input,select,textarea){font-size:15px}
 }
 </style>
-<script src="annual-analytics.js?v=20261125r56"></script>
+<script src="annual-analytics.js?v=20261129billing2"></script>
 <script src="advance-payments.js?v=20261124seven1"></script>
 
 <link rel="stylesheet" href="workspace-layout.css?v=20261117b">
@@ -1050,14 +1050,24 @@ async function showInvoiceDetails(invoiceId){
     .from("pos").select("*").eq("po_no", data.po_no).single();
   if(invoicePOError){ alert("Could not load Purchase Order retention settings: " + invoicePOError.message); return; }
   window.currentPOForInvoice = invoicePO || {};
-  try{const av=await getAdvanceAvailability(invoicePO,invoiceId);window.currentAdvanceAvailable=av.available;}catch(e){alert('Could not calculate remaining advance: '+e.message);return;}
+  originalInvoiceOrder = invoicePO;
+  originalInvoiceNumber = data.invoice_no;
+  originalInvoiceAdvance = Number(data.advance_amortisation || 0);
+  const typeResult = await supabaseClient.from('invoices').select('invoice_type,advance_invoice_id').eq('id',invoiceId).single();
+  if(typeResult.error){alert('Could not load invoice type: '+typeResult.error.message);return;}
+  invoiceAdvanceRecord = typeResult.data || {};
+  try{const av=await getAdvanceAvailability(invoicePO,invoiceId);window.currentAdvanceAvailable=av.available;invoiceAdvanceSources=av.sources;}catch(e){alert('Could not calculate remaining advance: '+e.message);return;}
   // VAT and retention rules must come from the linked PO, not from a possibly
   // stale/missing calculated field in the invoice view.
   currentInvoiceVat = invoicePO?.vat === true;
   const fields = [
     ["invoice_no", "Invoice Number", data.invoice_no || "", "text"],
     ["status", "Status", data.status || "Draft", "select"],
+    ["invoice_type", "Invoice type", invoiceAdvanceRecord.invoice_type==='advance_payment'?'Advanced Payment Invoice':'Standard Invoice', "readonly"],
+    ["advance_source", "Received advance invoice", "", "advance_source"],
+    ["advance_deduction", "Advance deduction excl. VAT", originalInvoiceAdvance, "advance_deduction"],
     ["po_no", "PO Number", data.po_no || "", "readonly"],
+    ["destination_po", "Change Purchase Order", "", "order"],
     ["project_id", "Project ID", data.project_id ?? "", "readonly"],
     ["project_name", "Project Name", data.project_name || "", "readonly"],
     ["start_date", "Invoice Date", toDateInput(data.start_date), "date"],
@@ -1084,11 +1094,14 @@ async function showInvoiceDetails(invoiceId){
     ["description", "Description", data.description || "", "textarea"]
   ];
 
-  const fieldHtml=(key,label,value,type)=>{let h=`<div class="invoice-field"><label for="inv_${key}">${label}</label>`;if(type==='select'){const statuses=[["Draft","Draft"],["Waiting For Approval","Waiting For approval"],["Approved","Approved"],["Cancelled","Canceled"],["Retention","Retention"],["Completed","Completed"],["Bad Debits","Bad Debits"]];h+=`<select id="inv_${key}" disabled>${statuses.map(([st,label])=>`<option value="${st}" ${st===invoiceFormStatus(value)?'selected':''}>${label}</option>`).join('')}</select>`;}else if(type==='textarea'){h+=`<textarea id="inv_${key}" rows="3" disabled>${escapeHtml(value)}</textarea>`;}else if(type==='checkbox'){h+=`<input id="inv_${key}" type="checkbox" ${value==='true'?'checked':''} disabled>`;}else{h+=`<input id="inv_${key}" type="${type==='readonly'||type==='calculated'?'text':type}" value="${escapeHtml(value)}" ${type==='readonly'||type==='calculated'?'readonly':''} disabled>`;}return h+'</div>';};
+  const fieldHtml=(key,label,value,type)=>{let h=`<div class="invoice-field"><label for="inv_${key}">${label}</label>`;if(type==='advance_source'||type==='advance_deduction'){
+   h=h.replace('class="invoice-field"','class="invoice-field" hidden');
+   h+=type==='advance_source'?'<select id="inv_advance_source" disabled></select>':'<input id="inv_advance_deduction" type="number" min="0" step="0.01" value="'+escapeHtml(value)+'" disabled>';
+  }else if(type==='order'){h=h.replace('class="invoice-field"','class="invoice-field" hidden');h+='<select id="inv_destination_po" disabled></select>';}else if(type==='select'){const statuses=[["Draft","Draft"],["Waiting For Approval","Waiting For approval"],["Approved","Approved"],["Cancelled","Canceled"],["Retention","Retention"],["Completed","Completed"],["Bad Debits","Bad Debits"]];h+=`<select id="inv_${key}" disabled>${statuses.map(([st,label])=>`<option value="${st}" ${st===invoiceFormStatus(value)?'selected':''}>${label}</option>`).join('')}</select>`;}else if(type==='textarea'){h+=`<textarea id="inv_${key}" rows="3" disabled>${escapeHtml(value)}</textarea>`;}else if(type==='checkbox'){h+=`<input id="inv_${key}" type="checkbox" ${value==='true'?'checked':''} disabled>`;}else{h+=`<input id="inv_${key}" type="${type==='readonly'||type==='calculated'?'text':type}" value="${escapeHtml(value)}" ${type==='readonly'||type==='calculated'?'readonly':''} disabled>`;}return h+'</div>';};
   const groups=[
-   {title:'1. General Identification Data',keys:['invoice_no','status','po_no','project_id','project_name','start_date','approval_date','payment_terms','due_date','completed_date','description']},
+   {title:'1. General Identification Data',keys:['invoice_no','invoice_type','status','po_no','destination_po','project_id','project_name','start_date','approval_date','payment_terms','due_date','completed_date','description']},
    {title:'2. Financial Item Data',keys:['invoice_amount','vat_amount','invoice_total','net_invoice_amount']},
-   {title:'3. Retention and Advance Payment Deductions',keys:['advance_amortisation','retention_amount','retention_vat','retention_total','net_payable','retention_due_date']},
+   {title:'3. Retention and Advance Payment Deductions',keys:['advance_source','advance_deduction','advance_amortisation','retention_amount','retention_vat','retention_total','net_payable','retention_due_date']},
    {title:'4. Collections and Payments',keys:['paid_amount','open_balance','payment_status','overdue_status','retention_released_amount','erp']}
   ];
   const fieldMap=new Map(fields.map(f=>[f[0],f]));
@@ -1111,14 +1124,20 @@ function updateExistingInvoiceTotals(){
   const amount = Number(document.getElementById("inv_invoice_amount")?.value || 0);
   const paid = Number(document.getElementById("inv_paid_amount")?.value || 0);
   const po = window.currentPOForInvoice || {};
-  const advanceAmortisation = calculateAdvanceAmortisation(amount,po,window.currentAdvanceAvailable??0);
+  const moved = String(po.id) !== String(originalInvoiceOrder?.id);
+  const isAdvance = invoiceAdvanceRecord.invoice_type==='advance_payment';
+  const explicit = invoiceAdvanceSources.length>0 || invoiceAdvanceRecord.advance_invoice_id;
+  const source = document.getElementById('inv_advance_source');
+  const advanceAmortisation = moved || isAdvance ? 0 : explicit
+    ? (source?.options.length ? (source.value ? Number(document.getElementById('inv_advance_deduction').value || 0) : 0) : originalInvoiceAdvance)
+    : calculateAdvanceAmortisation(amount,po,window.currentAdvanceAvailable??0);
   const netInvoiceAmount = Math.max(0,amount-advanceAmortisation);
   const vat = currentInvoiceVat ? netInvoiceAmount * 0.15 : 0;
   const total = netInvoiceAmount + vat;
   const pct = po.retention_applicable ? Number(po.retention_percentage || 0) / 100 : 0;
-  const {amount:retentionBase,vat:retentionVat}=PERetention.calculate(amount,po);
+  const {amount:retentionBase,vat:retentionVat}=PERetention.calculate(amount,isAdvance?null:po);
   const approval = document.getElementById("inv_approval_date")?.value || "";
-  const retentionDue = approval && po.retention_applicable
+  const retentionDue = approval && !isAdvance && po.retention_applicable
     ? calculateDueDate(approval, Number(po.retention_period_days || 0)) : "";
   const dueDate = calculateDueDate(approval, document.getElementById("inv_payment_terms")?.value);
   const badDebt=/^bad debits?$/i.test(document.getElementById("inv_status")?.value||"");
@@ -1150,10 +1169,70 @@ function getOverdueStatus(dueDate, balance){
   return String(dueDate).slice(0,10) < todayText ? "Overdue" : "Not Overdue";
 }
 
+let originalInvoiceOrder, originalInvoiceNumber, originalInvoiceAdvance, invoiceEditSaving = false;
+let invoiceAdvanceRecord = {}, invoiceAdvanceSources = [];
+
+function enableExplicitAdvanceFields(){
+ if(invoiceAdvanceRecord.invoice_type==='advance_payment'||!invoiceAdvanceSources.length)return;
+ const source=document.getElementById('inv_advance_source'),deduction=document.getElementById('inv_advance_deduction');
+ source.closest('.invoice-field').hidden=false;
+ deduction.closest('.invoice-field').hidden=false;
+ source.replaceChildren(new Option('No advance deduction',''),
+  ...invoiceAdvanceSources.map(invoice=>new Option(invoice.invoice_no,String(invoice.id))));
+ source.value=String(invoiceAdvanceRecord.advance_invoice_id??'');
+ deduction.disabled=!source.value;
+ source.onchange=()=>{deduction.disabled=!source.value;updateExistingInvoiceTotals();};
+ deduction.oninput=updateExistingInvoiceTotals;
+}
+
+async function loadInvoiceDestinationOrders(select, invoiceId) {
+  const orders = [originalInvoiceOrder];
+  try {
+    const pageSize = 500;
+    for (let offset = 0; ; offset += pageSize) {
+      const {data, error} = await supabaseClient.from('pos').select('*')
+        .eq('status', 'Open').order('id').range(offset, offset + pageSize - 1);
+      if (error) throw error;
+      orders.push(...data.filter(order => String(order.id) !== String(originalInvoiceOrder.id)
+        && !order.archive && PEAccess.can('invoices', 'edit', order.department)));
+      if (data.length < pageSize) break;
+    }
+    if (currentInvoiceId !== invoiceId || !select.isConnected) return;
+    for (const order of orders.slice(1)) {
+      select.add(new Option([order.po_no, order.project_name, order.company, order.department]
+        .filter(Boolean).join(' · '), String(order.id)));
+    }
+    select.onchange = () => {
+      const order = orders.find(candidate => String(candidate.id) === select.value);
+      if (!order) return;
+      window.currentPOForInvoice = order;
+      currentInvoiceVat = order.vat === true;
+      document.getElementById('inv_po_no').value = order.po_no;
+      document.getElementById('inv_project_id').value = order.project_id ?? '';
+      document.getElementById('inv_project_name').value = order.project_name ?? '';
+      updateExistingInvoiceTotals();
+    };
+    select.disabled = orders.length === 1;
+  } catch (error) {
+    if (currentInvoiceId !== invoiceId || !select.isConnected) return;
+    document.getElementById('invoiceEditMessage').textContent =
+      'Could not load destination purchase orders: ' + error.message;
+  }
+}
+
 function enableInvoiceEdit(){
   if(!PEAccess.can('invoices','edit',window.currentPOForInvoice?.department))return;
   document.querySelectorAll("#invoiceModalContent input:not([readonly]), #invoiceModalContent select, #invoiceModalContent textarea")
     .forEach(el => el.disabled = false);
+  const destination = document.getElementById('inv_destination_po');
+  destination.closest('.invoice-field').hidden = false;
+  destination.disabled = true;
+  destination.add(new Option(originalInvoiceOrder.po_no, String(originalInvoiceOrder.id)));
+  loadInvoiceDestinationOrders(destination, currentInvoiceId);
+  enableExplicitAdvanceFields();
+  if(invoiceAdvanceRecord.invoice_type==='advance_payment'){
+    for(const id of ['inv_paid_amount','inv_retention_released_amount'])document.getElementById(id).disabled=true;
+  }
   document.getElementById("invoiceEditButton").style.display = "none";
   document.getElementById("invoiceSaveButton").style.display = "inline-block";
   if(registerRecord?.type==='invoice'){
@@ -1171,7 +1250,25 @@ function closeInvoiceModal(){
 }
 
 async function saveInvoiceChanges(){
-  if(!currentInvoiceId) return;
+  if(!currentInvoiceId || invoiceEditSaving) return;
+  const number = document.getElementById('inv_invoice_no').value.trim();
+  if (!number) {
+    document.getElementById('invoiceEditMessage').textContent = 'Enter an invoice number.';
+    document.getElementById('inv_invoice_no').focus();
+    return;
+  }
+  const save = document.getElementById('invoiceSaveButton');
+  invoiceEditSaving = true;
+  save.disabled = true;
+  try {
+    await persistInvoiceChanges(number);
+  } finally {
+    invoiceEditSaving = false;
+    save.disabled = false;
+  }
+}
+
+async function persistInvoiceChanges(number){
   const amount = Number(document.getElementById("inv_invoice_amount").value || 0);
   const paid = Number(document.getElementById("inv_paid_amount").value || 0);
   const terms = Number(document.getElementById("inv_payment_terms").value || 0);
@@ -1182,17 +1279,41 @@ async function saveInvoiceChanges(){
   // Recalculate retention at save time as well. This prevents stale form values
   // from being saved if the amount, approval date, or linked PO settings changed.
   const po = window.currentPOForInvoice || {};
-  const retentionApplies = po.retention_applicable === true;
-  const retentionPct = retentionApplies ? Number(po.retention_percentage || 0) / 100 : 0;
-  const {amount:retentionAmount,vat:retentionVat}=PERetention.calculate(amount,po);
-  let advanceAvailability;try{advanceAvailability=await getAdvanceAvailability(po,currentInvoiceId);}catch(e){alert('Could not calculate remaining advance: '+e.message);return;}
-  const advanceAmortisation=calculateAdvanceAmortisation(amount,po,advanceAvailability.available);
+  const moved = String(po.id) !== String(originalInvoiceOrder.id);
+  const identityChanged = moved || number !== originalInvoiceNumber;
+  const isAdvance = invoiceAdvanceRecord.invoice_type==='advance_payment';
+  const source = document.getElementById('inv_advance_source');
+  const deduction = document.getElementById('inv_advance_deduction');
+  const sourceId = source.options.length ? source.value : String(invoiceAdvanceRecord.advance_invoice_id??'');
+  const sourceChanged = sourceId !== String(invoiceAdvanceRecord.advance_invoice_id??'');
+  const explicitDeduction = sourceId ? deduction.valueAsNumber : 0;
+  if(identityChanged&&(sourceChanged||(sourceId&&explicitDeduction!==originalInvoiceAdvance))){
+    alert('Save the invoice number or purchase order before changing the advance deduction.');return;
+  }
+  if(sourceId&&(!deduction.checkValidity()||!Number.isFinite(explicitDeduction)||explicitDeduction<=0||explicitDeduction>amount)){
+    alert('Enter a positive advance deduction within the invoice amount.');return;
+  }
+  const explicitMode = invoiceAdvanceSources.length>0||Boolean(invoiceAdvanceRecord.advance_invoice_id);
+  const retentionApplies = !isAdvance&&po.retention_applicable === true;
+  const {amount:retentionAmount,vat:retentionVat}=PERetention.calculate(amount,isAdvance?null:po);
+  let advanceAmortisation = moved ? 0 : originalInvoiceAdvance;
+  if (isAdvance) advanceAmortisation=0;
+  else if (explicitMode) advanceAmortisation=moved?0:explicitDeduction;
+  else if (!identityChanged && invoiceFormStatus(document.getElementById('inv_status').value)!=='Draft') {
+    try {
+      const availability = await getAdvanceAvailability(po, currentInvoiceId);
+      advanceAmortisation = calculateAdvanceAmortisation(amount, po, availability.available);
+    } catch (error) {
+      alert('Could not calculate remaining advance: ' + error.message);
+      return;
+    }
+  }
   const approvalDate = document.getElementById("inv_approval_date").value || null;
   const retentionDueDate = approvalDate && retentionApplies
     ? calculateDueDate(approvalDate, Number(po.retention_period_days || 0)) : null;
 
   const updates = {
-    invoice_no: document.getElementById("inv_invoice_no").value.trim(),
+    invoice_no: number,
     status: document.getElementById("inv_status").value,
     start_date: document.getElementById("inv_start_date").value || null,
     completed_date: document.getElementById("inv_completed_date").value || null,
@@ -1209,16 +1330,28 @@ async function saveInvoiceChanges(){
     description: document.getElementById("inv_description").value
   };
 
-  const { error } = await supabaseClient
-    .from("invoices").update(updates).eq("id", currentInvoiceId).select("id").single();
+  if(!identityChanged&&explicitMode)updates.advance_invoice_id=sourceId||null;
+  const result = identityChanged
+    ? await supabaseClient.rpc('edit_invoice_order_and_number', {
+      p_invoice_id: currentInvoiceId,
+      p_expected_number: originalInvoiceNumber,
+      p_expected_po_id: originalInvoiceOrder.id,
+      p_destination_po_id: po.id,
+      p_patch: updates
+    })
+    : await supabaseClient.from('invoices').update(updates).eq('id', currentInvoiceId).select('id').single();
+  const error = result.error || (!result.data?.id && new Error('No invoice was updated.'));
   if(error){
     document.getElementById("invoiceEditMessage").textContent = "Save failed: " + error.message;
     document.getElementById("invoiceEditMessage").style.color = "red";
     return;
   }
 
-  try{await rfcCCMt9jxJsDqTBXGeaCrr616tdvW3emh(po.po_no,po.po_value_ex_vat,Number(po.advance_payment_percentage||0));}
-  catch(e){document.getElementById("invoiceEditMessage").textContent = "Invoice saved, but advance schedule recalculation failed: " + e.message;document.getElementById("invoiceEditMessage").style.color = "red";return;}
+  if (!identityChanged&&!isAdvance&&!explicitMode) {
+    try{await rfcCCMt9jxJsDqTBXGeaCrr616tdvW3emh(po.po_no,po.po_value_ex_vat,Number(po.advance_payment_percentage||0));}
+    catch(e){document.getElementById("invoiceEditMessage").textContent = "Invoice saved, but advance schedule recalculation failed: " + e.message;document.getElementById("invoiceEditMessage").style.color = "red";return;}
+  }
+  currentInvoicePoNo = po.po_no;
   if(PEEntry.saved())return;
   document.getElementById("invoiceEditMessage").textContent = "Invoice updated successfully.";
   document.getElementById("invoiceEditMessage").style.color = "green";
@@ -1290,7 +1423,10 @@ async function editPO(id,viewOnly=false){
  const [projectResult,{data:advRows,error:advErr}]=await Promise.all([selectedProject,supabaseClient.from('invoices').select('advance_amortisation').eq('po_no',data.po_no)]);const projects=projectResult.data?[projectResult.data]:[];if(advErr){alert(advErr.message);return;}const advanceAmount=Number(data.po_value_ex_vat||0)*Number(data.advance_payment_percentage||0)/100;const advanceUsed=(advRows||[]).reduce((a,x)=>a+Number(x.advance_amortisation||0),0);
  renderPOForm(data,projects,advanceAmount,advanceUsed,false,id,viewOnly);
 }
+let purchaseOrderDrafts = [];
+
 function renderPOForm(data,projects,advanceAmount,advanceUsed,creating,id,viewOnly=false){
+ if (creating) purchaseOrderDrafts = [];
  const box=document.getElementById('invoiceModalContent');box.dataset.accessDepartment=data.department||'';box.innerHTML=`<h2>${creating?'Add':viewOnly?'View':'Edit'} Purchase Order</h2>
  <section class="form-section"><h3>1. General Identification Data</h3><div class="invoice-fields">
  <div class="invoice-field"><label>PO Number</label><input id="poe_no" value="${escapeHtml(data.po_no)}"></div><div class="invoice-field"><label>ERP Code</label><input id="poe_erp_code" type="text" value="${escapeHtml(data.erp_code||'')}"></div><div class="invoice-field"><label>Company / Customer</label><select id="poe_company"><option value="">Loading customers…</option></select></div>
@@ -1305,7 +1441,13 @@ function renderPOForm(data,projects,advanceAmount,advanceUsed,creating,id,viewOn
  <div class="invoice-field"><label>Subject to Retention</label><select id="poe_retention"><option value="false" ${!data.retention_applicable?'selected':''}>No</option><option value="true" ${data.retention_applicable?'selected':''}>Yes</option></select></div><div class="invoice-field"><label>Retention %</label><input id="poe_retention_pct" type="number" min="0" max="100" step="0.01" value="${Number(data.retention_percentage||0)}"></div>
  <div class="invoice-field"><label>Retention Calculation</label><select id="poe_retention_basis"><option value="before_vat" ${data.retention_basis==='before_vat'?'selected':''}>Before VAT</option><option value="after_vat" ${data.retention_basis!=='before_vat'?'selected':''}>After VAT</option></select><small>The percentage applies to the invoice value before VAT. After VAT also retains the corresponding VAT. Existing invoices are not recalculated when this setting changes.</small></div><div class="invoice-field"><label>Retention Period (Days)</label><input id="poe_retention_days" type="number" min="0" value="${Number(data.retention_period_days||0)}"></div><div class="invoice-field"><label>Advance Payment %</label><input id="poe_advance_pct" type="number" min="0" max="100" step="0.01" value="${Number(data.advance_payment_percentage||0)}" oninput="updatePOAdvancePreview()"></div>
  <div class="invoice-field"><label>Advance Amount (Contract)</label><input id="poe_advance_amount" readonly value="${advanceAmount.toFixed(2)}"></div><div class="invoice-field"><label>Advance Received (Actual SAR)</label><input id="poe_advance_received" readonly title="Managed through dated advance payments" type="number" min="0" step="0.01" value="${Number(data.advance_received_amount||0)}"></div><div class="invoice-field"><label>Advance Amortised</label><input readonly value="${advanceUsed.toFixed(2)}"></div><div class="invoice-field"><label>Advance Balance</label><input readonly value="${Math.max(0,advanceAmount-advanceUsed).toFixed(2)}"></div>
- </div></section><div class="modal-actions"><button id="savePOButton" class="btn-po" onclick="savePOChanges(${creating})">${creating?'Save Purchase Order':'Save Changes'}</button>${creating?'':`<button onclick="manageAttachments('po',${id})">Attachments</button>`}<button onclick="closeInvoiceModal()">Cancel</button></div>`;
+ </div></section>
+ ${creating ? `<section class="form-section"><h3>Invoice drafts</h3><div class="invoice-fields">
+ <div class="invoice-field"><label for="poe_draft_count">Number of planned invoices</label>
+ <input id="poe_draft_count" type="number" min="0" max="100" step="1" required value="0"></div>
+ <div class="invoice-field"><button type="button" onclick="openPurchaseOrderDrafts()">Enter draft details</button>
+ <small id="poe_draft_summary" aria-live="polite"></small></div></div></section>` : ''}
+ <div class="modal-actions"><button id="savePOButton" class="btn-po" onclick="savePOChanges(${creating})">${creating?'Save Purchase Order':'Save Changes'}</button>${creating?'':`<button onclick="manageAttachments('po',${id})">Attachments</button>`}<button onclick="closeInvoiceModal()">Cancel</button></div>`;
  document.getElementById('invoiceModal').style.display='block';
  if(viewOnly){for(const [id,value]of [['poe_department',data.department],['poe_company',data.company]])document.getElementById(id).replaceChildren(new Option(value||'—',value||''));globalThis.PESearchableSelects?.refresh();}else PEOrderLookups.prepare(data,creating?'add':'edit',false).catch(error=>{document.getElementById('savePOButton')?.setAttribute('disabled','');alert('Could not load purchase order lists: '+error.message);});
  if(viewOnly){
@@ -1322,10 +1464,12 @@ function renderPOForm(data,projects,advanceAmount,advanceUsed,creating,id,viewOn
 function updatePOAdvancePreview(){const v=Number(document.getElementById('poe_value')?.value||0),p=Number(document.getElementById('poe_advance_pct')?.value||0);const e=document.getElementById('poe_advance_amount');if(e)e.value=(v*p/100).toFixed(2);}
 
 async function rfcCCMt9jxJsDqTBXGeaCrr616tdvW3emh(poNo, poValue, advancePct){
- const {data:invs,error}=await supabaseClient.from('invoices').select('id,invoice_amount,start_date').eq('po_no',poNo).order('start_date',{ascending:true}).order('id',{ascending:true});
+ const {data:invs,error}=await supabaseClient.from('invoices').select('id,invoice_amount,start_date,status,invoice_type').eq('po_no',poNo).order('start_date',{ascending:true}).order('id',{ascending:true});
  if(error) throw error;
+ if(invs?.some(invoice=>invoice.invoice_type==='advance_payment'))return;
  let remaining=Math.max(0,Number(poValue||0)*Number(advancePct||0)/100);
  for(const inv of (invs||[])){
+   if(invoiceFormStatus(inv.status)==='Draft')continue;
    const desired=Math.max(0,Number(inv.invoice_amount||0)*Number(advancePct||0)/100);
    const amort=Number(Math.min(desired,remaining).toFixed(2));
    const {error:updateError}=await supabaseClient.from('invoices').update({advance_amortisation:amort}).eq('id',inv.id);
@@ -1336,15 +1480,65 @@ async function rfcCCMt9jxJsDqTBXGeaCrr616tdvW3emh(poNo, poValue, advancePct){
 
 async function getAdvanceAvailability(po, excludeInvoiceId=null){
  const pct=Number(po.advance_payment_percentage||0),total=Number(po.po_value_ex_vat||0)*pct/100;
- let q=supabaseClient.from('invoices').select('id,advance_amortisation').eq('po_no',po.po_no);
+ let q=supabaseClient.from('invoices').select('id,invoice_no,invoice_type,advance_amortisation,status,approval_date').eq('po_no',po.po_no);
  if(excludeInvoiceId!==null) q=q.neq('id',excludeInvoiceId);
  const {data,error}=await q;if(error)throw error;
- const used=(data||[]).reduce((a,x)=>a+Number(x.advance_amortisation||0),0);
- return {percentage:pct,advanceAmount:total,used,available:Math.max(0,total-used)};
+ const used=(data||[]).reduce((a,x)=>a+(invoiceFormStatus(x.status)==='Draft'?0:Number(x.advance_amortisation||0)),0);
+ const advanceInvoices=(data||[]).filter(invoice=>invoice.invoice_type==='advance_payment');
+ const sources=advanceInvoices.filter(invoice=>invoice.approval_date&&['Approved','Completed'].includes(invoiceFormStatus(invoice.status)));
+ return {percentage:pct,advanceAmount:total,used,available:advanceInvoices.length?0:Math.max(0,total-used),sources};
 }
 function calculateAdvanceAmortisation(amount, po, available){
  const requested=Math.max(0,Number(amount||0)*Number(po.advance_payment_percentage||0)/100);
  return Number(Math.min(requested,Math.max(0,Number(available||0))).toFixed(2));
+}
+
+function purchaseOrderDraftCount() {
+ const input = document.getElementById('poe_draft_count');
+ return input.reportValidity() ? input.valueAsNumber : null;
+}
+
+function openPurchaseOrderDrafts() {
+ const count = purchaseOrderDraftCount();
+ if (count === null) return;
+ if (count === 0) {
+  document.getElementById('poe_draft_summary').textContent = 'No invoice drafts will be created.';
+  return;
+ }
+
+ const dialog = document.createElement('dialog');
+ dialog.setAttribute('aria-label', 'Planned invoice drafts');
+ dialog.style.cssText = 'width:min(780px,92vw);max-height:85vh;overflow:auto';
+ dialog.innerHTML = '<form><h2>Planned invoice drafts</h2><div class="draft-fields"></div><div class="modal-actions"><button type="button">Cancel</button><button type="submit" class="btn-po">Use draft details</button></div></form>';
+ const form = dialog.querySelector('form');
+ const fields = dialog.querySelector('.draft-fields');
+ const rows = Array.from({length:count}, (_, index) => {
+  const fieldset = document.createElement('fieldset');
+  fieldset.className = 'form-section';
+  fieldset.innerHTML = '<legend>Draft ' + (index + 1) + '</legend><div class="invoice-fields">'
+   + '<label>Planned issue date <input type="date" required></label>'
+   + '<label>Amount excl. VAT <input type="number" min="0" step="0.01" required></label>'
+   + '<label>Description <input type="text"></label></div>';
+  const [date, amount, description] = fieldset.querySelectorAll('input');
+  const previous = purchaseOrderDrafts[index];
+  date.value = previous?.issue_date ?? '';
+  amount.value = previous?.amount ?? '';
+  description.value = previous?.description ?? '';
+  fields.append(fieldset);
+  return {date, amount, description};
+ });
+ form.querySelector('[type="button"]').onclick = () => dialog.close();
+ form.onsubmit = event => {
+  event.preventDefault();
+  purchaseOrderDrafts = rows.map(({date, amount, description}) => ({
+   issue_date: date.value, amount: amount.valueAsNumber, description: description.value.trim()
+  }));
+  document.getElementById('poe_draft_summary').textContent = count + ' draft(s) ready to save.';
+  dialog.close();
+ };
+ dialog.addEventListener('close', () => dialog.remove(), {once:true});
+ document.body.append(dialog);
+ dialog.showModal();
 }
 
 async function savePOChanges(creating=false){
@@ -1356,12 +1550,20 @@ async function savePOChanges(creating=false){
  const advanceReceived=Number(document.getElementById('poe_advance_received')?.value||0);if(advanceReceived<0){alert('Advance received amount cannot be negative.');return;}const payload={erp_code:document.getElementById('poe_erp_code').value.trim()||null,advance_received_amount:advanceReceived,advance_payment_percentage:advancePct,po_no:document.getElementById('poe_no').value.trim(),company:document.getElementById('poe_company').value.trim(),department:document.getElementById('poe_department').value.trim(),project_id:projectId,project_name:pr?.project_name||'',po_value_ex_vat:Number(document.getElementById('poe_value').value||0),vat:document.getElementById('poe_vat').value==='true',po_date:document.getElementById('poe_date').value||null,expiry_date:document.getElementById('poe_expiry').value||null,retention_basis:document.getElementById('poe_retention_basis').value,retention_applicable:applicable,retention_percentage:applicable?pct:0,retention_period_days:applicable?days:0,status:document.getElementById('poe_status').value,archive:document.getElementById('poe_status').value==='Closed',notes:document.getElementById('poe_notes').value};
  if(creating){
   if(!pr||!payload.po_no||!Number.isFinite(payload.po_value_ex_vat)||payload.po_value_ex_vat<=0){alert('Select a project and enter a PO number and positive PO value.');return;}
+  const count = purchaseOrderDraftCount();
+  if (count === null) return;
+  if (count > 0 && payload.status !== 'Open') {alert('Create invoice drafts only for an open purchase order.');return;}
+  if (count > 0 && count !== purchaseOrderDrafts.length) {openPurchaseOrderDrafts();return;}
   const button=document.getElementById('savePOButton');
   if(button.disabled)return;
   button.disabled=true;
   try{
-   const {error}=await supabaseClient.from('pos').insert([payload]);
-   if(error){alert('Save failed: '+error.message);return;}
+   if (count > 0) await PEAccess.require(supabaseClient, 'invoices', 'add', payload.department);
+   const result = count > 0
+    ? await supabaseClient.rpc('create_purchase_order_with_invoice_drafts', {p_order:payload,p_drafts:purchaseOrderDrafts})
+    : await supabaseClient.from('pos').insert([payload]);
+   if(result.error)throw result.error;
+   if(count > 0 && result.data?.draft_count !== count)throw Error('Draft creation was not confirmed. Refresh the purchase order register.');
    if(!PEEntry.saved())location.href='purchase-orders.html';
   }catch(error){alert('Save failed: '+error.message);}
   finally{button.disabled=false;}
@@ -1386,7 +1588,7 @@ async function addInvoice(poNo,projectId){
  currentInvoiceId=null;currentInvoicePoNo=po.po_no||null;currentProjectId=po.project_id||null;currentInvoiceVat=po.vat===true;window.currentPOForInvoice=po;window.currentAdvanceAvailable=0;
  document.getElementById('invoiceModalContent').innerHTML=`<h2>Add Invoice</h2>
  <section class="form-section"><h3>1. General Identification Data</h3><div class="invoice-fields">
- <div class="invoice-field"><label>Invoice Number *</label><input id="new_inv_invoice_no"></div><div class="invoice-field"><label>Approval / Workflow Status</label><select id="new_inv_status"><option>Draft</option><option value="Waiting For Approval">Waiting For approval</option><option>Approved</option><option value="Cancelled">Canceled</option><option>Retention</option><option>Completed</option><option>Bad Debits</option></select></div>
+ <div class="invoice-field"><label for="new_inv_type">Invoice Type</label><select id="new_inv_type" onchange="updateNewInvoiceTotals()"><option value="standard">Standard Invoice</option><option value="advance_payment">Advanced Payment Invoice</option></select></div><div class="invoice-field"><label>Invoice Number *</label><input id="new_inv_invoice_no"></div><div class="invoice-field"><label>Approval / Workflow Status</label><select id="new_inv_status"><option>Draft</option><option value="Waiting For Approval">Waiting For approval</option><option>Approved</option><option value="Cancelled">Canceled</option><option>Retention</option><option>Completed</option><option>Bad Debits</option></select></div>
  <div class="invoice-field"><label>Invoice Date</label><input id="new_inv_start_date" type="date" value="${localToday()}"></div><div class="invoice-field"><label>Approval Date</label><input id="new_inv_approval_date" type="date" value="${localToday()}" oninput="updateNewInvoiceTotals()" onchange="updateNewInvoiceTotals()"></div>
  <div class="invoice-field"><label>Payment Terms (Days)</label><input id="new_inv_terms" type="number" min="0" value="60" oninput="updateNewInvoiceTotals()"></div><div class="invoice-field"><label>Due Date</label><input id="new_inv_due_date" readonly></div>
  <div class="invoice-field"><label>Completed Date</label><input id="new_inv_completed_date" type="date"></div><div class="invoice-field"><label>Description</label><textarea id="new_inv_description"></textarea></div>
@@ -1409,19 +1611,28 @@ async function addInvoice(poNo,projectId){
 }
 function updateNewInvoiceTotals(){
  const a=Number(document.getElementById('new_inv_amount')?.value||0),p=Number(document.getElementById('new_inv_paid')?.value||0),po=window.currentPOForInvoice||{};
- const advance=calculateAdvanceAmortisation(a,po,window.currentAdvanceAvailable??0),netAmount=Math.max(0,a-advance),vat=currentInvoiceVat?netAmount*.15:0,total=netAmount+vat;
- const {amount:rb,vat:rv,total:rt}=PERetention.calculate(a,po);
- const set=(id,v)=>{const e=document.getElementById(id);if(e)e.value=Number(v).toFixed(2)};set('new_inv_advance_amortisation',advance);set('new_inv_net_amount',netAmount);set('new_inv_vat',vat);set('new_inv_total',total);set('new_inv_balance',Math.max(0,total-p));set('new_inv_retention_base',rb);set('new_inv_retention_vat',rv);set('new_inv_retention_total',rt);set('new_inv_net',Math.max(0,total-rt));
+ const isAdvance=document.getElementById('new_inv_type')?.value==='advance_payment';
+ const paidInput=document.getElementById('new_inv_paid');
+ if(paidInput){paidInput.disabled=isAdvance;if(isAdvance)paidInput.value=0;}
+ const advance=isAdvance?0:calculateAdvanceAmortisation(a,po,window.currentAdvanceAvailable??0),netAmount=Math.max(0,a-advance),vat=currentInvoiceVat?netAmount*.15:0,total=netAmount+vat;
+ const {amount:rb,vat:rv,total:rt}=PERetention.calculate(a,isAdvance?null:po);
+ const set=(id,v)=>{const e=document.getElementById(id);if(e)e.value=Number(v).toFixed(2)};set('new_inv_advance_amortisation',advance);set('new_inv_net_amount',netAmount);set('new_inv_vat',vat);set('new_inv_total',total);set('new_inv_balance',Math.max(0,total-(isAdvance?0:p)));set('new_inv_retention_base',rb);set('new_inv_retention_vat',rv);set('new_inv_retention_total',rt);set('new_inv_net',Math.max(0,total-rt));
  const extra=(id,value)=>{const node=document.getElementById(id);if(node)node.value=value;};extra('new_inv_vat_rate',po.vat?'15%':'No VAT');extra('new_inv_advance_pct',Number(po.advance_payment_percentage||0)+'%');extra('new_inv_advance_available',Number(window.currentAdvanceAvailable||0).toFixed(2));extra('new_inv_retention_pct',(po.retention_applicable?Number(po.retention_percentage||0):0)+'%');const label=document.getElementById('new_inv_retention_label');if(label)label.textContent='Retention % ('+PERetention.label(po)+')';
- const approval=document.getElementById('new_inv_approval_date')?.value||'';const days=Number(po.retention_period_days||0);const rd=approval&&po.retention_applicable?calculateDueDate(approval,days):'';const due=calculateDueDate(approval,document.getElementById('new_inv_terms')?.value);const re=document.getElementById('new_inv_retention_due');if(re)re.value=rd;const de=document.getElementById('new_inv_due_date');if(de)de.value=due;
+ const approval=document.getElementById('new_inv_approval_date')?.value||'';const days=Number(po.retention_period_days||0);const rd=approval&&!isAdvance&&po.retention_applicable?calculateDueDate(approval,days):'';const due=calculateDueDate(approval,document.getElementById('new_inv_terms')?.value);const re=document.getElementById('new_inv_retention_due');if(re)re.value=rd;const de=document.getElementById('new_inv_due_date');if(de)de.value=due;
 }
 async function saveNewInvoice(){
  if(!currentInvoicePoNo||!currentProjectId){alert('Select a purchase order in this form.');return;}try{await PEAccess.require(supabaseClient,'invoices','add',window.currentPOForInvoice?.department);}catch(error){alert(error.message);return;}
  const invoiceNo=document.getElementById('new_inv_invoice_no').value.trim(),amount=Number(document.getElementById('new_inv_amount').value||0),paid=Number(document.getElementById('new_inv_paid').value||0),terms=Number(document.getElementById('new_inv_terms').value||0),po=window.currentPOForInvoice||{};if(!invoiceNo||amount<=0||paid<0){alert('Enter invoice number and valid amounts.');return;}
  const {data:pr,error:pe}=await supabaseClient.from('projects').select('project_name').eq('id',currentProjectId).single();if(pe){alert(pe.message);return;}
- let availability;try{availability=await getAdvanceAvailability(po);}catch(e){alert('Could not calculate remaining advance: '+e.message);return;}const advanceAmortisation=calculateAdvanceAmortisation(amount,po,availability.available);
- const {amount:rb,vat:rv}=PERetention.calculate(amount,po);
- const payload={invoice_no:invoiceNo,status:document.getElementById('new_inv_status').value,po_no:currentInvoicePoNo,project_id:currentProjectId,project_name:pr.project_name,invoice_amount:amount,paid_amount:paid,advance_amortisation:advanceAmortisation,start_date:document.getElementById('new_inv_start_date').value||null,approval_date:document.getElementById('new_inv_approval_date').value||null,completed_date:document.getElementById('new_inv_completed_date').value||null,payment_terms:terms,description:document.getElementById('new_inv_description').value.trim(),erp:false,retention_amount:rb,retention_vat:rv,retention_due_date:(document.getElementById('new_inv_retention_due').value||null)};
+ const invoiceType=document.getElementById('new_inv_type').value,status=document.getElementById('new_inv_status').value;
+ const isAdvance=invoiceType==='advance_payment';
+ let advanceAmortisation=0;
+ if(!isAdvance&&status!=='Draft'){
+  try{const availability=await getAdvanceAvailability(po);advanceAmortisation=calculateAdvanceAmortisation(amount,po,availability.available);}
+  catch(e){alert('Could not calculate remaining advance: '+e.message);return;}
+ }
+ const {amount:rb,vat:rv}=PERetention.calculate(amount,isAdvance?null:po);
+ const payload={invoice_no:invoiceNo,invoice_type:invoiceType,status,po_no:currentInvoicePoNo,project_id:currentProjectId,project_name:pr.project_name,invoice_amount:amount,paid_amount:isAdvance?0:paid,advance_amortisation:advanceAmortisation,start_date:document.getElementById('new_inv_start_date').value||null,approval_date:document.getElementById('new_inv_approval_date').value||null,completed_date:document.getElementById('new_inv_completed_date').value||null,payment_terms:terms,description:document.getElementById('new_inv_description').value.trim(),erp:false,retention_amount:rb,retention_vat:rv,retention_due_date:(document.getElementById('new_inv_retention_due').value||null)};
  const {data,error}=await supabaseClient.from('invoices').insert([payload]).select('id').single();if(error){alert('Save failed: '+error.message);return;}try{await rfcCCMt9jxJsDqTBXGeaCrr616tdvW3emh(po.po_no,po.po_value_ex_vat,Number(po.advance_payment_percentage||0));}catch(e){alert('Invoice saved, but advance schedule recalculation failed: '+e.message);return;}if(PEEntry.saved())return;closeInvoiceModal();await openInvoices(currentInvoicePoNo);
 }
 async function openInvoices(poNo){

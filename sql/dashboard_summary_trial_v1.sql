@@ -46,7 +46,7 @@ begin
     from public.pos p left join pr on pr.id=p.project_id where (select public.can_read_module('orders'))),
   po_no as materialized (select distinct on (po_no) po_no,id from po order by po_no,id desc),
   invoice_raw as materialized (
-    select i.id,i.invoice_no,i.po_no,i.status,i.project_id,i.start_date::date as invoice_date,i.approval_date::date as approval_date,
+    select i.id,i.invoice_no,i.po_no,i.status,i.project_id,i.invoice_type,i.advance_invoice_id,i.start_date::date as invoice_date,i.approval_date::date as approval_date,
       case when i.approval_date is not null and i.payment_terms is not null then i.approval_date::date+i.payment_terms end as due_date,
       coalesce(i.retention_due_date,case when p.retention_applicable and p.retention_period_days is not null and i.approval_date is not null then i.approval_date::date+p.retention_period_days end) as retention_due,
       p.id as order_id,coalesce(p.project_id,i.project_id) as related_project_id,
@@ -73,6 +73,9 @@ begin
   metric_e as (select d.*,case when upper(btrim(coalesce(status,'')))='RETENTION' then remaining else least((pg_catalog.floor(((coalesce((greatest(0,held_raw-released)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100),remaining) end as retention from metric_d d),
   metric_f as (select e.*,(pg_catalog.floor(((coalesce((case when lower(btrim(coalesce(status,''))) in ('bad debit','bad debits') then 0 else remaining-retention end),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) as balance,(pg_catalog.floor(((coalesce((total-payable_total),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) as advance_applied from metric_e e),
   invoices as materialized (select f.*,
+    case when advance_invoice_id is null then net else net-advance_ex end as billing_net,
+    case when advance_invoice_id is null then vat else payable_total-(net-advance_ex) end as billing_vat,
+    case when advance_invoice_id is null then total else payable_total end as billing_total,
     case when workflow='cancelled' then 'Cancelled' when workflow<>'issued' then 'Not Issued' when lower(btrim(coalesce(status,''))) in ('bad debit','bad debits') then 'Bad Debits' when balance<=.005 then case when retention>.005 then 'Retention Only' else 'Paid' end when collected>0 then 'Partially Paid' else 'Unpaid' end as payment,
     (workflow='issued' and due_date<v_today and balance>.005) as overdue,
     (workflow='draft' and invoice_date<=v_today) as draft_due,
@@ -95,7 +98,7 @@ begin
     and (not v_invoice_criteria or exists(select 1 from live i where i.order_id=p.id))),
   orders as materialized (select p.*,(pg_catalog.floor(((coalesce((coalesce(po_value_ex_vat,0)::double precision*case when vat then 1.15::double precision else 1::double precision end),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) as gross from order_scope p where po_date is null or po_date::date<=v_report_date),
   period_orders as materialized (select * from orders where po_date is not null and (v_start is null or po_date::date>=v_start) and (v_end is null or po_date::date<=v_end)),
-  order_billing as materialized (select order_id,sum(total) as billed from invoices where workflow='issued' and approval_date<=v_report_date group by order_id),
+  order_billing as materialized (select order_id,sum(billing_total) as billed from invoices where workflow='issued' and approval_date<=v_report_date group by order_id),
   receipts as materialized (select c.id,c.invoice_id,c.collection_date,c.amount,i.customer,i.department,i.project,i.order_id from public.invoice_collections c join live i on i.id=c.invoice_id
     where (select public.can_read_module('collections')) and (v_start is null or c.collection_date>=v_start) and (v_end is null or c.collection_date<=v_end)),
   advances as materialized (select a.id,a.po_id,a.payment_date,a.amount,p.customer_label as customer,p.department_label as department,p.project_label as project from public.po_advance_payments a join order_scope p on p.id=a.po_id
@@ -122,7 +125,7 @@ begin
     'collectible',coalesce((select (pg_catalog.floor(((coalesce((sum(balance)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from chart_live where workflow='issued' and due_date is not null and (v_start is null or due_date>=v_start) and (v_end is null or due_date<=v_end)),0),
     'retention',coalesce((select (pg_catalog.floor(((coalesce((sum(retention)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from chart_live where eligible_retention),0),
     'periodPoValue',coalesce((select (pg_catalog.floor(((coalesce((sum(gross)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from chart_period_orders),0),
-    'periodPoInvoiced',coalesce((select (pg_catalog.floor(((coalesce((sum(total)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from chart_live where workflow='issued' and approval_date is not null and (v_start is null or approval_date>=v_start) and (v_end is null or approval_date<=v_end)),0),
+    'periodPoInvoiced',coalesce((select (pg_catalog.floor(((coalesce((sum(billing_total)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from chart_live where workflow='issued' and approval_date is not null and (v_start is null or approval_date>=v_start) and (v_end is null or approval_date<=v_end)),0),
     'periodPoRemaining',coalesce((select (pg_catalog.floor(((coalesce((sum(greatest(0,p.gross-coalesce(b.billed,0)))),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from chart_period_orders p left join order_billing b on b.order_id=p.id),0)) as value),
   progress_due as materialized (select * from chart_live where workflow='issued' and lower(btrim(coalesce(status,''))) not in ('bad debit','bad debits') and due_date<v_today and (v_from is null or due_date>=v_from) and (v_to is null or due_date<=v_to)),
   progress_receipts as materialized (select c.* from public.invoice_collections c join operational i on i.id=c.invoice_id where (select public.can_read_module('collections')) and i.workflow='issued' and lower(btrim(coalesce(i.status,''))) not in ('bad debit','bad debits') and i.due_date<v_today and (v_focus='' or i.id in (select id from focus_invoices)) and c.collection_date>=coalesce(v_from,case when v_to is null then date_trunc('year',v_today)::date end,'-infinity'::date) and c.collection_date<=coalesce(v_to,case when v_from is null then (date_trunc('year',v_today)+interval '1 year - 1 day')::date end,'infinity'::date)),
@@ -139,21 +142,23 @@ begin
       'positiveCount',(select count(*) from progress_issuance where workflow in ('issued','waiting') and total>.005),'negativeCount',(select count(*) from progress_issuance where workflow='draft' and total>.005),
       'missingDateCount',(select count(*) from chart_live where invoice_date is null))) as value),
   totals as (select jsonb_build_object(
-    'billed',coalesce((select (pg_catalog.floor(((coalesce((sum(total)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from billed),0),'billedNet',coalesce((select (pg_catalog.floor(((coalesce((sum(net)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from billed),0),'billedVat',coalesce((select (pg_catalog.floor(((coalesce((sum(vat)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from billed),0),
+    'billed',coalesce((select (pg_catalog.floor(((coalesce((sum(billing_total)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from billed),0),'billedNet',coalesce((select (pg_catalog.floor(((coalesce((sum(billing_net)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from billed),0),'billedVat',coalesce((select (pg_catalog.floor(((coalesce((sum(billing_vat)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from billed),0),
     'collections',coalesce((select (pg_catalog.floor(((coalesce((sum(amount)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from receipts),0),'advances',coalesce((select (pg_catalog.floor(((coalesce((sum(amount)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from advances),0),
     'collectible',coalesce((select (pg_catalog.floor(((coalesce((sum(balance)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from collectible),0),'pending',coalesce((select (pg_catalog.floor(((coalesce((sum(total)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from waiting),0),'draft',coalesce((select (pg_catalog.floor(((coalesce((sum(total)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from drafts),0),
     'retention',coalesce((select (pg_catalog.floor(((coalesce((sum(retention)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from retained),0),'overdueRetention',coalesce((select (pg_catalog.floor(((coalesce((sum(retention)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from retained where retention_due<v_report_date and retention>.005),0),
-    'periodPoValue',coalesce((select (pg_catalog.floor(((coalesce((sum(gross)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from period_orders),0),'periodPoInvoiced',coalesce((select (pg_catalog.floor(((coalesce((sum(total)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from billed),0),
+    'periodPoValue',coalesce((select (pg_catalog.floor(((coalesce((sum(gross)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from period_orders),0),'periodPoInvoiced',coalesce((select (pg_catalog.floor(((coalesce((sum(billing_total)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from billed),0),
     'periodPoRemaining',coalesce((select (pg_catalog.floor(((coalesce((sum(greatest(0,p.gross-coalesce(b.billed,0)))),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) from period_orders p left join order_billing b on b.order_id=p.id),0)) as value),
   counts as (select jsonb_build_object('billed',(select count(*) from billed),'collections',(select count(distinct invoice_id) from receipts),'advances',(select count(*) from advances),
     'collectible',(select count(*) from collectible where balance>.005),'pending',(select count(*) from waiting),'draft',(select count(*) from drafts),'retention',(select count(*) from retained where retention>.005),
     'undatedDraft',(select count(*) from live where workflow='draft' and invoice_date is null),'undatedRetention',(select count(*) from retained where retention>.005 and retention_due is null)) as value),
   alerts as (select jsonb_agg(jsonb_build_object('key',key,'count',n,'amount',amount) order by key) as value from (
-    select 'draftDue' as key,count(*) as n,coalesce((pg_catalog.floor(((coalesce((sum(total)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100),0) as amount from operational where draft_due
+    select 'draftDue' as key,count(*) as n,coalesce((pg_catalog.floor(((coalesce((sum(total)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100),0) as amount from operational where workflow='draft' and invoice_date<v_today
+    union all select 'draftToday',count(*),coalesce(round(sum(total)::numeric,2),0) from operational where workflow='draft' and invoice_date=v_today
+    union all select 'draftFuture',count(*),coalesce(round(sum(total)::numeric,2),0) from operational where workflow='draft' and invoice_date>v_today
     union all select 'waiting',count(*),coalesce((pg_catalog.floor(((coalesce((sum(total)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100),0) from operational where workflow='waiting'
     union all select 'overdue',count(*),coalesce((pg_catalog.floor(((coalesce((sum(balance)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100),0) from operational where overdue and (v_from is null or due_date>=v_from) and (v_to is null or due_date<=v_to)) a),
   group_entries as (
-    select customer,department,project,total as amount from billed where p_group_metric='billed'
+    select customer,department,project,billing_total as amount from billed where p_group_metric='billed'
     union all select customer,department,project,amount from receipts where p_group_metric='collections'
     union all select customer,department,project,amount from advances where p_group_metric='advances'
     union all select customer,department,project,balance from collectible where p_group_metric='collectible'
@@ -171,12 +176,89 @@ begin
       and ((v_from is null and v_to is null and not v_all_dates) or ((v_start is null or due_date>=v_start) and (v_end is null or due_date<=v_end)))),
   month_sums as (select month,series,(pg_catalog.floor(((coalesce((sum(amount)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) as amount from month_events group by month,series),
   month_json as (select coalesce(jsonb_agg(jsonb_build_object('month',month,'series',series,'amount',amount) order by month,series),'[]'::jsonb) as value from month_sums),
+  cutoff_receipts as materialized (
+    select c.invoice_id, sum(c.amount)::double precision as paid_through_cutoff
+    from public.invoice_collections c join live i on i.id=c.invoice_id
+    where c.collection_date::date<=v_report_date and (select public.can_read_module('collections'))
+    group by c.invoice_id
+  ),
+  cutoff_balances as (
+    select i.*,
+      greatest(0,i.payable_total-case when v_report_date>=v_today then i.paid+i.released
+        else coalesce(c.paid_through_cutoff,0) end) as remaining_cutoff,
+      greatest(0,i.held_raw-case when v_report_date>=v_today then i.released else 0 end) as held_cutoff
+    from live i left join cutoff_receipts c on c.invoice_id=i.id
+    where i.workflow='issued' and i.approval_date<=v_report_date
+      and (v_report_date>=v_today or (select public.can_read_module('collections')))
+      and lower(btrim(coalesce(i.status,''))) not in ('bad debit','bad debits')
+  ),
+  obligations as (
+    select id, invoice_no, po_no, order_id, due_date as event_date,
+      case when invoice_type='advance_payment' then 'Advance invoice' else 'Invoice' end as category,
+      greatest(0,remaining_cutoff-least(held_cutoff,remaining_cutoff)) as amount
+    from cutoff_balances
+    union all
+    select id, invoice_no, po_no, order_id, retention_due, 'Retention',
+      least(held_cutoff,remaining_cutoff) from cutoff_balances
+  ),
+  financial_rows as materialized (
+    select 'overdue' as measure, id, invoice_no, po_no, order_id, event_date, category, amount::numeric
+      from obligations where event_date<v_report_date and amount>.005
+    union all
+    select 'collectible', id, invoice_no, po_no, order_id, event_date, category, amount::numeric
+      from obligations where (event_date is null or event_date>=v_report_date) and amount>.005
+    union all
+    select 'expected', id, invoice_no, po_no, order_id, event_date, category, amount::numeric
+      from obligations where event_date is not null and (v_start is null or event_date>=v_start)
+        and (v_end is null or event_date<=v_end) and amount>.005
+    union all
+    select 'actual', i.id, i.invoice_no, i.po_no, i.order_id, r.collection_date::date,
+      case when i.invoice_type='advance_payment' then 'Advance collection' else 'Invoice collection' end,
+      r.amount::numeric
+    from receipts r join live i on i.id=r.invoice_id where i.workflow<>'draft' and r.collection_date::date<=least(v_report_date,v_today)
+    union all
+    select 'actual', null, null, p.po_no, p.id, a.payment_date::date, 'Legacy advance collection', a.amount::numeric
+    from advances a join order_scope p on p.id=a.po_id
+  ),
+  financial_summary as (
+    select measure,round(sum(round(amount,2)),2) as amount,count(*) as count
+    from financial_rows group by measure
+  ),
+  financial_json as (
+    select jsonb_build_object(
+      'summary',coalesce((select jsonb_object_agg(measure,jsonb_build_object('amount',amount,'count',count)) from financial_summary),'{}'::jsonb),
+      'rows',coalesce((select jsonb_agg(to_jsonb(r) order by event_date nulls last, invoice_no, category)
+        from (select measure,id,invoice_no,po_no,order_id,event_date,category,round(amount,2) as amount
+          from financial_rows where measure=p_filters->>'financialMeasure') r),'[]'::jsonb),
+      'undatedRetentionReleases',(select count(*) from live where released>.005),
+      'historicalUnavailable',v_report_date<v_today and NOT coalesce((select public.can_read_module('collections')),false)
+    ) as value
+  ),
+  status_events as (
+    select to_char(invoice_date, 'YYYY-MM') as month, 'invoice' as kind,
+      case when lower(btrim(coalesce(status,''))) in ('bad debit','bad debits')
+        then 'Bad Debits' else coalesce(nullif(btrim(status),''),'Unspecified') end as label, billing_total as amount
+    from chart_live where invoice_date is not null
+      and (v_start is null or invoice_date >= v_start) and (v_end is null or invoice_date <= v_end)
+    union all
+    select to_char(invoice_date, 'YYYY-MM'), 'payment', payment, billing_total
+    from chart_live where workflow = 'issued' and invoice_date is not null
+      and (v_start is null or invoice_date >= v_start) and (v_end is null or invoice_date <= v_end)
+  ),
+  status_sums as (
+    select month, kind, label, round(sum(amount)::numeric, 2) as amount
+    from status_events group by month, kind, label
+  ),
+  status_series as (
+    select coalesce(jsonb_agg(to_jsonb(status_sums) order by month, kind, label), '[]'::jsonb) as value
+    from status_sums
+  ),
   choices as (select distinct customer,department,project from invoices union select customer_label,department_label,project_label from po union select coalesce(nullif(btrim(company),''),'Unassigned'),coalesce(nullif(btrim(department),''),'Unassigned'),coalesce(nullif(btrim(project_name),''),'Unassigned') from pr where not exists(select 1 from po where po.project_id=pr.id)),
   choice_json as (select coalesce(jsonb_agg(to_jsonb(c) order by customer,department,project),'[]'::jsonb) as value from choices c),
   status_json as (select coalesce(jsonb_agg(s order by s),'[]'::jsonb) as value from (select distinct case when lower(btrim(status)) in ('bad debit','bad debits') then 'Bad Debits' else btrim(status) end as s from invoices where nullif(btrim(status),'') is not null) st)
   select jsonb_build_object('version',1,'asOf',v_today,'reportDate',v_report_date,'year',extract(year from v_today)::integer,'allPeriods',v_all_dates,'groupMetric',p_group_metric,
-    'chartFocus',v_focus,'chartTotals',chart_totals.value,'progress',progress_json.value,'totals',totals.value,'counts',counts.value,'alerts',alerts.value,'groups',group_json.value,'monthly',month_json.value,'choices',choice_json.value,'invoiceStatuses',status_json.value)
-    into v_result from totals,counts,alerts,group_json,month_json,choice_json,status_json,progress_json,chart_totals;
+    'chartFocus',v_focus,'chartTotals',chart_totals.value,'progress',progress_json.value,'totals',totals.value,'counts',counts.value,'alerts',alerts.value,'groups',group_json.value,'monthly',month_json.value,'statusSeries',status_series.value,'financial',financial_json.value,'choices',choice_json.value,'invoiceStatuses',status_json.value)
+    into v_result from totals,counts,alerts,group_json,month_json,choice_json,status_json,progress_json,chart_totals,status_series,financial_json;
   return v_result;
 end;
 $function$;

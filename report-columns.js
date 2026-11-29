@@ -1,6 +1,7 @@
 (function(global){
 'use strict';
 const hosts={invoices:'invoiceTable',collections:'collectionTable',pos:'poTable',projects:'projectTable',customers:'customerTable'},states=new Map(),collator=new Intl.Collator('en',{numeric:true,sensitivity:'base'});let observer,queued=false,menu,trigger;
+const hiddenColumns=new Map();
 const text=c=>(c?.textContent||'').trim(),number=s=>{const n=String(s).replace(/[^\d.\-]/g,'');return n!==''&&Number.isFinite(Number(n))?Number(n):null;};
 function type(h,cells){if(/date/i.test(h))return 'date';if(/code|no\.?$|invoice$|project$|company|customer|department|status|bucket/i.test(h))return 'text';return /%|days|count|amount|value|vat|total|paid|collected|invoiced|outstanding|balance|retention|advance|utilization|projects|pos|invoices/i.test(h)?'number':'text';}
 function value(cell,kind){const s=text(cell);if(kind==='number')return number(s);if(kind==='date'){const iso=s.match(/^(\d{4}-\d{2}-\d{2})/);if(iso)return iso[1];const us=s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);return us?us[3]+'-'+us[1]+'-'+us[2]:null;}return s.toLocaleLowerCase();}
@@ -13,6 +14,7 @@ rows.sort((a,b)=>{if(!s.sort)return +a.dataset.columnIndex-+b.dataset.columnInde
 body.querySelector('[data-report-column-empty]')?.remove();if(rows.length&&!rows.some(r=>!r.hidden)){const r=body.insertRow();r.dataset.reportColumnEmpty='true';const c=r.insertCell();c.colSpan=head.length;c.textContent='No records match the column filters.';c.className='empty';}
 head.forEach((h,i)=>{h.setAttribute('aria-sort',s.sort?.index===i?(s.sort.direction===1?'ascending':'descending'):'none');const b=h.querySelector('[data-report-column]');if(b){b.classList.toggle('column-active',s.filters.has(i)||s.sort?.index===i);b.title='Filter and sort '+text(h)+(s.filters.has(i)?' · Filter active':'');}});
 global.PEReportTotals.refresh(table);
+applyVisibility(host,table,head);
 }
 function refresh(){queued=false;observer.disconnect();try{for(const id of Object.values(hosts)){const host=document.getElementById(id),table=host?.querySelector('table');if(!table?.tHead)continue;[...table.tHead.rows[0].cells].forEach((h,index)=>{if(h.querySelector('[data-report-column]'))return;const b=document.createElement('button');b.type='button';b.className='report-column-button';b.dataset.reportColumn=index;b.setAttribute('aria-label','Filter and sort '+text(h));b.setAttribute('aria-expanded','false');b.innerHTML='<svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M3 4h14l-5.5 6v5l-3 1v-6z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';b.onclick=e=>{e.stopPropagation();open(host,index,b);};h.append(b);});apply(host);}}finally{observe();}}
 function schedule(){if(!queued){queued=true;queueMicrotask(refresh);}}
@@ -24,9 +26,90 @@ menu.querySelectorAll('[data-order]').forEach(button=>button.onclick=()=>{s.sort
 menu.querySelector('[data-column-clear]').onclick=()=>{s.filters.delete(index);if(s.sort?.index===index)s.sort=null;close();refresh();b.focus();};
 const submit=()=>{if(!['empty','notempty'].includes(op.value)&&(!a.value||op.value==='between'&&(!end.value||(kind==='number'?Number(a.value)>Number(end.value):a.value>end.value)))){menu.querySelector('.column-error').textContent='Enter a valid value or range.';return;}s.filters.set(index,{op:op.value,a:a.value,b:end.value});close();refresh();b.focus();};menu.querySelector('[data-column-apply]').onclick=submit;menu.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit();}if(e.key==='Escape'){e.preventDefault();close();b.focus();}};
 document.body.append(menu);const r=b.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(innerWidth-288,r.right-280))+'px';menu.style.top=Math.max(8,Math.min(innerHeight-menu.offsetHeight-8,r.bottom+4))+'px';a.focus();}
+function applyVisibility(host,table,headers){
+ const hidden=hiddenColumns.get(host.id);
+ const isHidden=index=>index>0&&hidden?.has(text(headers[index]));
+ for(const row of table.rows){
+  let index=0;
+  for(const cell of row.cells){
+   const span=Number(cell.dataset.reportOriginalSpan||cell.colSpan);
+   cell.dataset.reportOriginalSpan=String(span);
+   let visible=0;
+   for(let column=index;column<index+span;column++){
+    if(!isHidden(column))visible++;
+   }
+   cell.classList.toggle('report-column-hidden',visible===0);
+   if(span>1)cell.colSpan=Math.max(1,visible);
+   index+=span;
+  }
+ }
+ global.PEFloatingHeaders?.refresh();
+}
+
+function chooseVisibility(){
+ const tab=document.querySelector('[data-tab].active')?.dataset.tab;
+ const host=document.getElementById(hosts[tab]);
+ const table=host?.querySelector('table');
+ const headers=table?.tHead?.rows[0]?.cells;
+ if(!headers?.length)return;
+ const dialog=document.createElement('dialog');
+ dialog.className='report-visibility-dialog';
+ dialog.setAttribute('aria-label','Choose report columns');
+ const heading=document.createElement('h2');
+ heading.textContent='Visible columns';
+ dialog.append(heading);
+ const hidden=hiddenColumns.get(host.id)||new Set();
+ const inputs=Array.from(headers,(header,index)=>{
+  const label=document.createElement('label');
+  const input=document.createElement('input');
+  const name=text(header);
+  input.type='checkbox';
+  input.checked=index===0||!hidden.has(name);
+  input.disabled=index===0;
+  label.append(input,document.createTextNode(name));
+  dialog.append(label);
+  return {input,name};
+ });
+ const actions=document.createElement('div');
+ actions.className='report-visibility-actions';
+ const reset=document.createElement('button');
+ reset.type='button';
+ reset.textContent='Show all';
+ reset.onclick=()=>inputs.forEach(({input})=>{input.checked=true;});
+ const cancel=document.createElement('button');
+ cancel.type='button';
+ cancel.textContent='Cancel';
+ cancel.onclick=()=>dialog.close();
+ const save=document.createElement('button');
+ save.type='button';
+ save.textContent='Apply';
+ save.onclick=()=>{
+  hiddenColumns.set(host.id,new Set(inputs.filter(({input})=>!input.checked).map(({name})=>name)));
+  dialog.close();
+  refresh();
+ };
+ actions.append(reset,cancel,save);
+ dialog.append(actions);
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ document.body.append(dialog);
+ dialog.showModal();
+}
+
+function mountVisibility(){
+ const tabs=document.querySelector('.report-control-dock .tabs');
+ if(!tabs)return;
+ const button=document.createElement('button');
+ button.type='button';
+ button.className='report-visible-columns';
+ button.textContent='Columns';
+ button.setAttribute('aria-haspopup','dialog');
+ button.onclick=chooseVisibility;
+ tabs.append(button);
+}
+
 function indexes(id){refresh();const table=document.getElementById(id)?.querySelector('table');return table?[...table.tBodies[0].rows].filter(r=>!r.hidden&&r.dataset.columnIndex!==undefined).map(r=>+r.dataset.columnIndex):null;}
 function exportRows(kind,rows){const order=indexes(hosts[kind]);return order?[rows[0],...order.map(i=>rows[i+1]).filter(Boolean)]:rows;}
 function clear(){states.clear();close();refresh();}
-function start(){observer=new MutationObserver(mutations=>{if(mutations.some(m=>!m.target.parentElement?.closest('[data-report-column-menu]')&&!(m.target.nodeType===1?m.target:m.target.parentElement)?.closest('tfoot,thead')&&Object.values(hosts).some(id=>document.getElementById(id)?.contains(m.target))))schedule();});refresh();document.addEventListener('pointerdown',e=>{if(menu&&!menu.contains(e.target)&&!trigger?.contains(e.target))close();});global.addEventListener('resize',close);document.addEventListener('scroll',close,true);}
+function start(){mountVisibility();observer=new MutationObserver(mutations=>{if(mutations.some(m=>!m.target.parentElement?.closest('[data-report-column-menu]')&&!(m.target.nodeType===1?m.target:m.target.parentElement)?.closest('tfoot,thead')&&Object.values(hosts).some(id=>document.getElementById(id)?.contains(m.target))))schedule();});refresh();document.addEventListener('pointerdown',e=>{if(menu&&!menu.contains(e.target)&&!trigger?.contains(e.target))close();});global.addEventListener('resize',close);document.addEventListener('scroll',close,true);}
 global.PEReportColumns={refresh:schedule,exportRows,indexes,clear};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
 })(window);
