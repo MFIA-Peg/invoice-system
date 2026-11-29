@@ -28,6 +28,13 @@ function renderCashIndicators(snapshot,filters){
  el('financialAsOf').textContent=financial.historicalUnavailable?'Historical balances require collection access.':'Balances as of '+snapshot.reportDate+'. Cash totals use dated collections. Historical balances use available dated receipts; undated retention releases are excluded from dated cash reporting.';
 }
 
+const chartNumber=new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:2});
+const chartMonth=new Intl.DateTimeFormat('en',{month:'short',timeZone:'UTC'});
+const statusColors={
+ 'Approved':'#2563eb','Completed':'#0f766e','Draft':'#64748b','Waiting For Approval':'#b45309',
+ 'Overdue':'#bc2546','Paid':'#0f766e','Partially Paid':'#2563eb','Unpaid':'#b45309','Retention':'#7c3aed',
+ 'Retention Only':'#7c3aed','Bad Debits':'#be123c','Unspecified':'#475569'
+};
 function renderStatusCharts(snapshot,filters){
  const series=snapshot.statusSeries||[];
  const chartTypes=[
@@ -37,30 +44,46 @@ function renderStatusCharts(snapshot,filters){
   {id:'totalPaymentStatus',kind:'payment',monthly:false,metric:'Payment Status by Issue Date'}
  ];
  for(const {id,kind,monthly,metric} of chartTypes){
-  const groups=new Map();
+  const panel=el(id),groups=new Map();
   for(const row of series){
    if(row.kind!==kind)continue;
-   const month=monthly?row.month:'';
-   if(!groups.has(month))groups.set(month,new Map());
-   const amounts=groups.get(month);
+   const key=monthly?row.month:'';
+   if(!groups.has(key))groups.set(key,new Map());
+   const amounts=groups.get(key);
    amounts.set(row.label,(amounts.get(row.label)||0)+Math.round(Number(row.amount)*100));
   }
-  const values=[...groups.values()].flatMap(amounts=>[...amounts.values()]);
-  const max=Math.max(1,...values);
+  if(!groups.size){panel.innerHTML='<p class="status-chart-note">No matching invoices in this period.</p>';continue;}
   const labels=[...new Set([...groups.values()].flatMap(amounts=>[...amounts.keys()]))].sort();
-  const palette=['#1d4ed8','#0f766e','#b45309','#7e22ce','#be123c','#334155'];
-  const colors=new Map(labels.map((label,index)=>[label,palette[index%palette.length]]));
-  const groupsHtml=[...groups.entries()].map(([month,amounts])=>{
-   const monthEnd=month?new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).toISOString().slice(0,10):'';
-   const bars=[...amounts.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([label,cents])=>{
-    const height=Math.max(0,Math.min(100,100*cents/max));
-    const body='<span class="status-plot" aria-hidden="true"><span class="status-bar" style="--bar-height:'+height+'%;--bar-color:'+colors.get(label)+'"></span></span>'
-     +'<b>'+esc(money(cents/100))+'</b><span class="status-label">'+esc(label)+'</span>';
-    return link(filters,metric,body,{statusCategory:label,bucketFrom:month?month+'-01':'',bucketTo:monthEnd},'status-column status-column-'+kind);
+  const palette=['#0369a1','#4d7c0f','#a21caf','#0e7490','#334155'];
+  const color=label=>Object.hasOwn(statusColors,label)?statusColors[label]:palette[labels.indexOf(label)%palette.length];
+  const maxValue=Math.max(1,...[...groups.values()].flatMap(amounts=>[...amounts.values()]));
+  const step=Math.pow(10,Math.floor(Math.log10(maxValue/4)));
+  const axisStep=Math.max(1,([1,2,2.5,5,10].find(value=>value*step>=maxValue/4)||10)*step);
+  const legend='<ul class="status-legend" aria-label="Status legend">'+labels.map(label=>
+   '<li><span class="status-key" style="--series-color:'+color(label)+'"></span>'+esc(label)+'</li>').join('')+'</ul>';
+  const axis='<div class="status-axis" aria-label="Value in SAR">'+[4,3,2,1,0].map((n,index)=>'<span style="--tick:'+index+'">'+chartNumber.format(n*axisStep/100)+'</span>').join('')+'</div>';
+  const spansYears=monthly&&new Set([...groups.keys()].map(month=>month.slice(0,4))).size>1;
+  const groupsHtml=[...groups.entries()].map(([month,amounts],index)=>{
+   const start=month?new Date(month+'-01T00:00:00Z'):null;
+   const monthEnd=start?new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,0)).toISOString().slice(0,10):'';
+   const bars=labels.map(label=>{
+    if(!amounts.has(label))return '<span class="status-empty-slot" aria-hidden="true"></span>';
+    const cents=amounts.get(label),height=Math.max(0,Math.min(100,25*cents/axisStep));
+    const href=C.reportUrl(filters,metric,{statusCategory:label,bucketFrom:month?month+'-01':'',bucketTo:monthEnd});
+    const detail=(month?month+' · ':'')+label+' · '+money(cents/100);
+    return '<a class="status-column" href="'+esc(href)+'" title="'+esc(detail)+'" aria-label="'+esc(detail)+'">'
+     +'<span class="status-bar" style="--bar-height:'+height+'%;--series-color:'+color(label)+'"></span></a>';
    }).join('');
-   return '<section class="status-plot-group"><div class="status-plot-row">'+bars+'</div>'+(month?'<h4>'+esc(month)+'</h4>':'')+'</section>';
+   const totals=!monthly?'<div class="status-totals">'+labels.map(label=>'<span title="'+esc(label)+'">'+chartNumber.format(amounts.get(label)/100)+'</span>').join('')+'</div>':'';
+   return '<div class="status-group"><div class="status-bars">'+bars+'</div>'
+    +(start?'<span class="status-month" title="'+esc(month)+'">'+esc(chartMonth.format(start)+(spansYears&&(index===0||start.getUTCMonth()===0)?' '+month.slice(2,4):''))+'</span>':totals)+'</div>';
   }).join('');
-  el(id).innerHTML=groupsHtml?'<div class="status-plot-groups">'+groupsHtml+'</div>':'<p>No matching invoices in this period.</p>';
+  panel.innerHTML=legend+'<div class="status-chart-body '+(monthly?'':'status-total')+'">'+axis+'<div class="status-groups" style="--group-count:'+groups.size+'">'
+   +groupsHtml+'</div></div><p class="status-chart-value">SAR · Select a column for details</p>';
+  const value=panel.querySelector('.status-chart-value');
+  const show=event=>{const column=event.target.closest('.status-column');if(column)value.textContent=column.title;};
+  panel.onmouseover=show;
+  panel.querySelectorAll('.status-column').forEach(column=>{column.onfocus=show;});
  }
 }
 function setBusy(busy){el('refreshButton').disabled=busy;for(const panel of document.querySelectorAll('.trial-results')){panel.hidden=busy;panel.setAttribute('aria-busy',String(busy));}if(busy)el('kpis').textContent='Loading financial summary...';el('dashboardExport').disabled=busy;}

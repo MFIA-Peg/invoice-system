@@ -28,7 +28,7 @@ function select(derived,metric,context={}){const {snapshot:s,rows,scope,filters:
   const invoiceStatus=metric==='Invoice Status by Issue Date';
   const matching=rows.filter(row=>{
    const d=date(row.i.start_date);
-   const label=invoiceStatus?(A.isBadDebt(row.i)?'Bad Debits':text(row.i.status).trim()||'Unspecified'):row.payment;
+   const label=invoiceStatus?(A.isBadDebt(row.i)?'Bad Debits':text(row.i.status).trim()||'Unspecified'):(row.overdue?'Overdue':row.payment);
    const matchesWorkflow=invoiceStatus?row.workflow!=='cancelled':row.workflow==='issued';
    return matchesWorkflow&&label===context.statusCategory&&inPeriod(d)&&bucket(d);
   });

@@ -241,7 +241,7 @@ begin
     from chart_live where invoice_date is not null
       and (v_start is null or invoice_date >= v_start) and (v_end is null or invoice_date <= v_end)
     union all
-    select to_char(invoice_date, 'YYYY-MM'), 'payment', payment, billing_total
+    select to_char(invoice_date, 'YYYY-MM'), 'payment', case when overdue then 'Overdue' else payment end, billing_total
     from chart_live where workflow = 'issued' and invoice_date is not null
       and (v_start is null or invoice_date >= v_start) and (v_end is null or invoice_date <= v_end)
   ),
