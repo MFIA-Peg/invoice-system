@@ -2,7 +2,9 @@
 'use strict';
 const C=global.PEDashboardContext||global.PETrialContext;
 let context,error='',initialized=false,selection=null,metric='',financialToken=0,detailRows=[];
-const financialMetrics={'Overdue Receivables':'overdue','Collectible Excluding Overdue':'collectible','Actual Cash Collections':'actual','Expected Cash Collections':'expected','Advances Received':'advances'};
+const financialMetrics={'Overdue Receivables':'overdue','Collectible Excluding Overdue':'collectible','Actual Cash Collections':'actual','Expected Cash Collections':'expected','Advances Received':'advances',
+ 'Billing Incl VAT':'billed','Collections':'collections','Net Collectible':'net_collectible',
+ 'Pending Approval':'pending','Retention':'retention','Draft':'draft'};
 const comparisonKinds={'Invoice Status Comparison':'invoice','Due Status Comparison':'due','Collection Status Comparison':'collection'};
 try{context=C.readContext();}catch(e){error=e.message;}
 const el=id=>document.getElementById(id),text=v=>String(v??''),esc=v=>text(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -13,6 +15,39 @@ function mount(){if(!context)return;
  el('returnDashboard').href=(C.dashboardUrl||C.trialUrl)(context.returnFilters);el('dashboardContextSummary').hidden=false;}
 
 function filters(){return C.clean({company:el('fCompany').value,department:el('fDepartment').value,project:el('fProject').value,from:el('fFrom').value,to:el('fTo').value,dueFrom:el('fDueFrom').value,dueTo:el('fDueTo').value,invoiceStatus:el('fInvoiceStatus').value,paymentStatus:el('fStatus').value,attention:context.filters.attention,focus:context.filters.focus});}
+function renderKpiReport(rows,transactionTable){
+ const invoiceIds=new Set(rows.filter(row=>row.id!=null).map(row=>text(row.id)));
+ const orderIds=new Set(rows.filter(row=>row.order_id!=null).map(row=>text(row.order_id)));
+ const records=PEAnnual.records();
+ fp.invoices=invoices.filter(invoice=>invoiceIds.has(text(invoice.id)));
+ fp.pos=records.orders.filter(order=>orderIds.has(text(order.id)));
+ const projectIds=new Set([...fp.invoices,...fp.pos].map(row=>text(row.project_id)));
+ fp.projects=records.projects.filter(project=>projectIds.has(text(project.id)));
+ render();
+ const table=el('invoiceTable').querySelector('table');
+ if(table&&fp.invoices.length){
+  const contributions=invoiceAmounts();
+  const head=document.createElement('th');head.textContent='KPI Amount Incl VAT';
+  table.tHead.rows[0].append(head);
+  for(const [index,row] of [...table.tBodies[0].rows].entries()){
+   const cell=row.insertCell();
+   cell.className='num';
+   cell.textContent=money(contributions.get(text(fp.invoices[index].id))||0);
+  }
+  PEReportTotals.refresh(table);
+ }
+ const breakdown=document.createElement('details');
+ breakdown.className='report-kpi-breakdown';
+ const heading=document.createElement('summary');
+ heading.textContent='Rows included in this KPI';
+ breakdown.append(heading);
+ const body=document.createElement('div');
+ body.innerHTML=transactionTable;
+ breakdown.append(body);
+ breakdown.open=rows.some(row=>row.id==null);
+ el('invoiceTable').append(breakdown);
+}
+
 function getFinancialRows(f,name){
  const token=++financialToken;
  detailRows=[];
@@ -35,7 +70,8 @@ function getFinancialRows(f,name){
   const rows=detailRows.map(row=>'<tr><td>'+(row.id?PEReportRecord.link('invoice',row,row.invoice_no):'')+'</td><td>'+
    PEReportRecord.link('po',PEAnnual.records().orders.find(po=>text(po.id)===text(row.order_id)),row.po_no)+'</td><td>'+
    esc(row.category)+'</td><td>'+esc(row.event_date)+'</td><td class="num">'+esc(money(row.amount))+'</td></tr>');
-  el('invoiceTable').innerHTML=PEReportTotals.render(['Invoice No.','PO No.','Entry','Date','Amount Incl VAT'],rows);
+  const transactionTable=PEReportTotals.render(['Invoice No.','PO No.','Entry','Date','Amount Incl VAT'],rows);
+  renderKpiReport(detailRows,transactionTable);
   el('filterCount').textContent=rows.length+' financial entries';
   const amount=PEAnnual.round(detailRows.reduce((total,row)=>total+Number(row.amount),0));
   el('dashboardContextSummary').textContent=name+(kind?' · '+context.statusCategory:'')+' · '+money(amount)+' · As of '+data.reportDate;
@@ -44,12 +80,12 @@ function getFinancialRows(f,name){
 }
 
 function apply(){if(!context&&!error)return false;if(error){showError('Dashboard report filters could not be applied: '+error);for(const id of ['kpis','invoiceTable','collectionTable','poTable','projectTable','customerTable'])el(id)?.replaceChildren();return true;}
- mount();if(!initialized){const f=context.filters;for(const [id,key]of [['fCompany','company'],['fDepartment','department'],['fProject','project'],['fStatus','paymentStatus']])option(id,f[key]);for(const [id,key]of [['fFrom','from'],['fTo','to'],['fDueFrom','dueFrom'],['fDueTo','dueTo']])el(id).value=f[key];option('fInvoiceStatus',f.invoiceStatus);PEKPIFilter.set(context.metric,'reports',false);initialized=true;}
+ mount();if(!initialized){const f=context.filters;for(const [id,key]of [['fCompany','company'],['fDepartment','department'],['fProject','project'],['fStatus','paymentStatus']])option(id,f[key]);for(const [id,key]of [['fFrom','from'],['fTo','to'],['fDueFrom','dueFrom'],['fDueTo','dueTo']])el(id).value=f[key];option('fInvoiceStatus',f.invoiceStatus);global.PEDateFilters?.refresh();PEKPIFilter.set(context.metric,'reports',false);initialized=true;}
  try{const f=filters();
  if(financialMetrics[context.metric]||comparisonKinds[context.metric]){getFinancialRows(f,context.metric);return true;}
  financialToken++;
- const derived=C.derive(PEAnnual.records(),f);const statusDetails=['Invoice Status by Issue Date','Payment Status by Issue Date','Overdue Drafts','Drafts Due Today','Scheduled Drafts'].includes(context.metric);
- metric=statusDetails?context.metric:PEKPIFilter.active()?.label||'';selection=C.select(derived,metric,context);global.PEReportState?.chooseContext(selection.invoices);if(global.PEReportState){const S=global.PEReportState,records=PEAnnual.records(),ids=new Set(records.invoices.filter(S.matches).map(i=>text(i.id))),orders=new Set(records.orders.filter(S.orderMatches).map(p=>text(p.id)));selection={...selection,invoices:selection.invoices.filter(S.matches),orders:selection.orders.filter(S.orderMatches),projects:selection.projects.filter(S.projectMatches)};derived.scope={...derived.scope,recordState:S.value,invoiceIds:derived.scope.invoiceIds.filter(id=>ids.has(text(id))),advancePoIds:derived.scope.advancePoIds.filter(id=>orders.has(text(id))),orderScopeIds:derived.scope.orderScopeIds.filter(id=>orders.has(text(id)))};}
+ const derived=C.derive(PEAnnual.records(),f);
+ metric=context.metric||PEKPIFilter.active()?.label||'';selection=C.select(derived,metric,context);global.PEReportState?.chooseContext(selection.invoices);if(global.PEReportState){const S=global.PEReportState,records=PEAnnual.records(),ids=new Set(records.invoices.filter(S.matches).map(i=>text(i.id))),orders=new Set(records.orders.filter(S.orderMatches).map(p=>text(p.id)));selection={...selection,invoices:selection.invoices.filter(S.matches),orders:selection.orders.filter(S.orderMatches),projects:selection.projects.filter(S.projectMatches)};derived.scope={...derived.scope,recordState:S.value,invoiceIds:derived.scope.invoiceIds.filter(id=>ids.has(text(id))),advancePoIds:derived.scope.advancePoIds.filter(id=>orders.has(text(id))),orderScopeIds:derived.scope.orderScopeIds.filter(id=>orders.has(text(id)))};}
  const po=el('fPO').value.trim(),search=(el('fSearch').value||'').trim().toLowerCase(),selected=selection.invoices.filter(i=>{const order=PEAnnual.orderFor(i);return (!po||text(order?.po_no??i.po_no)===po)&&(!search||[i.invoice_no,i.po_no,i.project_name,i.description,i.status,order?.company,order?.department,order?.project_name].join(' ').toLowerCase().includes(search));});
  const orderIds=new Set(selected.map(i=>text(PEAnnual.orderFor(i)?.id)));fp.invoices=selected;fp.pos=selection.orders.filter(p=>(!po||text(p.po_no)===po)&&(!search||orderIds.has(text(p.id))||[p.po_no,p.project_name,p.company,p.department,p.notes].join(' ').toLowerCase().includes(search)));const projects=new Set(fp.pos.map(p=>text(p.project_id)).concat(selected.map(i=>text(PEAnnual.orderFor(i)?.project_id??i.project_id))));fp.projects=selection.projects.filter(p=>projects.has(text(p.id)));peKpiScope=derived.scope;peKpiBase=derived.rows.map(r=>r.i);render();
  el('filterCount').textContent=selected.length+' invoices · '+fp.pos.length+' POs · '+fp.projects.length+' projects';const ids=new Set(selected.map(i=>text(i.id))),receiptAmount=selection.receipts.filter(c=>ids.has(text(c.invoice_id))).reduce((n,c)=>n+Number(c.amount||0),0),posIds=new Set(fp.pos.map(p=>text(p.id)));let shownAmount=selected.reduce((n,i)=>n+(['Net Collectible','Overdue','Current Overdue','Due Invoice Overdue'].includes(metric)?PEAnnual.metrics(i).balance:metric==='Retention'?PEAnnual.metrics(i).retention:metric==='Due Invoice Collected'?PEAnnual.metrics(i).collected:!metric&&!PEAnnual.isIssued(i)?0:['Invoice Status by Issue Date','Payment Status by Issue Date','Billing Incl VAT','Invoiced Incl VAT'].includes(metric)?PEAnnual.billingMetrics(i).total:PEAnnual.metrics(i).total),0);
@@ -61,8 +97,19 @@ function apply(){if(!context&&!error)return false;if(error){showError('Dashboard
  }catch(e){showError(e.message||String(e));for(const id of ['kpis','invoiceTable','collectionTable','poTable','projectTable','customerTable'])el(id)?.replaceChildren();return true;}
 }
 function reset(){if(!context)return;context.metric='';context.statusCategory='';context.undated=false;context.bucketFrom='';context.bucketTo='';context.filters.attention='';context.filters.focus='';el('fInvoiceStatus').value='';PEKPIFilter.clear(false);}
+function invoiceAmounts(){
+ if(!financialMetrics[context?.metric]&&!comparisonKinds[context?.metric])return null;
+ const amounts=new Map();
+ for(const row of detailRows){
+  if(row.id==null)continue;
+  const id=text(row.id);
+  amounts.set(id,(amounts.get(id)||0)+Number(row.amount));
+ }
+ return amounts;
+}
 function exportCash(kind){
  if(financialMetrics[context?.metric]||comparisonKinds[context?.metric]){
+  if(kind==='invoices'&&!detailRows.some(row=>row.id==null)&&!['Advances Received','Actual Cash Collections'].includes(context.metric))return false;
   if(kind!=='invoices'||!PEAccess.can('invoices','view'))return true;
   const rows=[['Invoice No.','PO No.','Entry','Date','Amount Incl VAT'],...detailRows.map(row=>[row.invoice_no,row.po_no,row.category,row.event_date,row.amount])];
   const ordered=global.PEReportColumns?.exportRows('invoices',rows)||rows;
@@ -75,5 +122,5 @@ function exportCash(kind){
   return true;
  }
  if(!context||!['Collections','Actual Collection','Due Invoice Collected'].includes(metric)||!['invoices','collections'].includes(kind))return false;if(!PEAccess.can(kind,'view'))return true;const source=kind==='invoices'?fp.invoices:fp.invoices.filter(i=>PEAnnual.isIssued(i)&&PEFinancialMetrics.metrics(i).outstanding>.005),order=global.PEReportColumns?.indexes(kind==='invoices'?'invoiceTable':'collectionTable'),visible=order?order.map(index=>source[index]).filter(Boolean):source,ids=new Set(visible.map(i=>text(i.id))),rank=new Map(visible.map((i,index)=>[text(i.id),index])),rows=[['Invoice No','Department','ERP Code','Collection Date','Collected Incl VAT','Payment Method','Reference No'],...selection.receipts.filter(c=>ids.has(text(c.invoice_id))).sort((a,b)=>rank.get(text(a.invoice_id))-rank.get(text(b.invoice_id))).map(c=>{const i=PEAnnual.records().invoices.find(i=>text(i.id)===text(c.invoice_id));return[i?.invoice_no,PEAnnual.orderFor(i)?.department||i?.department||'',PEAnnual.orderFor(i)?.erp_code||'',c.collection_date,c.amount,c.payment_method,c.reference_no];})],safe=v=>'"'+text(v).replace(/^[\s]*[=+@-]/,s=>"'"+s).replace(/"/g,'""')+'"',csv='\uFEFF'+PEReportTotals.withTotals(rows).map(r=>r.map(safe).join(',')).join('\r\n'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'})),a=document.createElement('a');a.href=url;a.download='dashboard-collections.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return true;}
-global.PEDashboardReportContext={apply,reset,exportCash};
+global.PEDashboardReportContext={apply,reset,exportCash,invoiceAmounts};
 })(window);

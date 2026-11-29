@@ -221,6 +221,24 @@ begin
     from advances a join order_scope p on p.id=a.po_id
     cross join (values ('actual'),('advances')) measures(key)
   ),
+  kpi_rows as materialized (
+    select * from financial_rows
+    union all
+    select 'billed',id,invoice_no,po_no,order_id,approval_date,'Billing',billing_total::numeric from billed
+    union all
+    select 'collections',i.id,i.invoice_no,i.po_no,i.order_id,r.collection_date::date,'Collection',r.amount::numeric
+      from receipts r join live i on i.id=r.invoice_id
+    union all
+    select 'net_collectible',id,invoice_no,po_no,order_id,due_date,'Net collectible',balance::numeric
+      from collectible where balance>.005
+    union all
+    select 'pending',id,invoice_no,po_no,order_id,invoice_date,'Pending Approval',total::numeric from waiting
+    union all
+    select 'retention',id,invoice_no,po_no,order_id,retention_due,'Retention',retention::numeric
+      from retained where retention>.005
+    union all
+    select 'draft',id,invoice_no,po_no,order_id,invoice_date,'Draft',total::numeric from drafts
+  ),
   financial_summary as (
     select measure,round(sum(round(amount,2)),2) as amount,count(*) as count
     from financial_rows group by measure
@@ -230,7 +248,7 @@ begin
       'summary',coalesce((select jsonb_object_agg(measure,jsonb_build_object('amount',amount,'count',count)) from financial_summary),'{}'::jsonb),
       'rows',coalesce((select jsonb_agg(to_jsonb(r) order by event_date nulls last, invoice_no, category)
         from (select measure,id,invoice_no,po_no,order_id,event_date,category,round(amount,2) as amount
-          from financial_rows where measure=p_filters->>'financialMeasure') r),'[]'::jsonb),
+          from kpi_rows where measure=p_filters->>'financialMeasure') r),'[]'::jsonb),
       'undatedRetentionReleases',(select count(*) from live where released>.005),
       'historicalUnavailable',v_report_date<v_today and NOT coalesce((select public.can_read_module('collections')),false)
     ) as value
