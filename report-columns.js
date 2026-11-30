@@ -43,6 +43,18 @@ function applyVisibility(host,table,headers){
  table.querySelector(':scope > colgroup')?.remove();
  const hidden=hiddenColumns.get(host.id);
  const isHidden=index=>index>0&&hidden?.has(text(headers[index]));
+ const weights=headers.map((header,index)=>{
+  if(isHidden(index))return 0;
+  const name=text(header);
+  if(/^(customer( \/ company)?|project|company|department)$/i.test(name))return 1.5;
+  if(/date|amount|total|balance|status/i.test(name))return 1.15;
+  return 1;
+ });
+ const total=weights.reduce((sum,weight)=>sum+weight,0);
+ headers.forEach((header,index)=>{
+  const width=weights[index]/total*100+'%';
+  if(header.style.getPropertyValue('--report-column-width')!==width)header.style.setProperty('--report-column-width',width);
+ });
  for(const row of table.rows){
   let index=0;
   for(const cell of row.cells){
