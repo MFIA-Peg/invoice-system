@@ -24,7 +24,7 @@
       const workflow=PEAnnual.workflow(i),draft=workflow==='draft',waiting=workflow==='waiting',issued=workflow==='issued';
       const overdue=issued&&!!due&&due<asOf&&m.balance>0.005;
       let payment=issued?'Unpaid':'Not Issued';
-      if(cancelled)payment='Cancelled';
+      if(cancelled)payment='Canceled';
       else if(issued&&m.balance<=0.005)payment=m.retention>0.005?'Retention Only':'Paid';
       else if(issued&&m.collected>0)payment='Partially Paid';
       return {i,po,p,m,due,payment,overdue,cancelled,draft,draftDue:!cancelled&&draft&&!!i.start_date&&date(i.start_date)<=asOf,waiting,
@@ -55,7 +55,7 @@
     // Operational alerts are as-of queues. A financial period never hides an
     // older unresolved draft, approval request or overdue receivable.
     const operational=rows.filter(r=>matches(r,f,{period:false,attention:false}));
-    const specs=[['draftDue','Drafts due for issue','Invoice date is today or earlier; status remains Draft.'],['waiting','Awaiting approval','Invoice workflow remains Waiting For approval.'],['overdue','Overdue collection','Issued invoice cash balance past its due date; excludes retention.']];
+    const specs=[['draftDue','Drafts due for issue','Invoice date is today or earlier; status remains Draft.'],['waiting','Awaiting approval','Invoice workflow remains Waiting For Approval.'],['overdue','Overdue collection','Issued invoice cash balance past its due date; excludes retention.']];
     el('invoiceAlerts').innerHTML=specs.map(([key,title,note])=>{
       const group=operational.filter(r=>r[key]),total=group.reduce((n,r)=>n+(key==='overdue'?r.m.balance:r.m.total),0);
       return '<button type="button" class="invoice-alert '+(activeAttention===key?'selected':'')+'" data-attention="'+key+'" aria-pressed="'+(activeAttention===key)+'"><strong>'+esc(title)+'</strong><span>'+group.length+' invoices · '+esc(amount(total))+'</span><small>'+esc(note)+'</small></button>';

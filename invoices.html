@@ -37,7 +37,7 @@ button,.btn{border:0;border-radius:8px;padding:9px 13px;background:var(--blue);c
 :where(button,input,select,textarea){font-size:15px}
 }
 </style>
-<script src="annual-analytics.js?v=20261125r56"></script>
+<script src="annual-analytics.js?v=20261130workflow1"></script>
 <script src="advance-payments.js?v=20261124seven1"></script>
 
 <link rel="stylesheet" href="workspace-layout.css?v=20261117b">
@@ -45,6 +45,7 @@ button,.btn{border:0;border-radius:8px;padding:9px 13px;background:var(--blue);c
 <link rel="stylesheet" href="compact-layout.css?v=20261118c">
 <script src="searchable-selects.js?v=20261118b" defer></script>
 <script src="retention-calculation.js?v=20261118a"></script>
+<script src="invoice-workflow.js?v=20261130workflow1"></script>
 
 <style>
 #tableWrap table{table-layout:fixed;width:max-content;min-width:0}
@@ -145,7 +146,7 @@ button,.btn{border:0;border-radius:8px;padding:9px 13px;background:var(--blue);c
    <div class="field"><label>Invoice Number</label><input id="e_invoice_no" class="readonly" readonly></div>
    <div class="field"><label>Purchase Order</label><input id="e_po_no" class="readonly" readonly></div>
    <div class="field"><label>Project</label><input id="e_project_name" class="readonly" readonly></div>
-   <div class="field"><label>Invoice Status</label><select id="e_status"><option>Draft</option><option value="Waiting For Approval">Waiting For approval</option><option>Approved</option><option value="Cancelled">Canceled</option><option>Retention</option><option>Completed</option><option>Bad Debits</option></select></div>
+   <div class="field"><label>Invoice Status</label><select id="e_status"><option>Draft</option><option>Waiting For Approval</option><option>Approved</option><option>Completed</option><option>Bad Debit</option><option>Canceled</option></select></div>
    <div class="field"><label>Invoice Amount (SAR)</label><input id="e_invoice_amount" type="number" min="0" step="0.01" required></div>
    <div class="field"><label>Paid Amount (SAR)</label><input id="e_paid_amount" type="number" min="0" step="0.01" required></div>
    <div class="field"><label>Start Date</label><input id="e_start_date" type="date"></div>
@@ -181,7 +182,7 @@ function invoiceBalance(x){return PEAnnual.metrics(x,PEAnnual.orderFor(x)).balan
 function invoiceRetention(x){return PEAnnual.metrics(x,PEAnnual.orderFor(x)).retention}
 function invoiceSettled(x){return PEAnnual.metrics(x,PEAnnual.orderFor(x)).collected}
 function invoiceStatus(x){
- if(PEAnnual.isBadDebt(x))return 'Bad Debits';
+ if(PEAnnual.isBadDebt(x))return 'Bad Debit';
  const m=PEAnnual.metrics(x,PEAnnual.orderFor(x));
  if(m.payableTotal>0&&m.remaining<=.005)return 'Paid';
  if(PEAnnual.isIssued(x)&&m.overdue>.005)return 'Overdue';
@@ -237,7 +238,7 @@ function populateFilters(){
  setOptions('po',[...pos.map(x=>x.po_no),...allInvoices.map(x=>x.po_no)]);
  setOptions('status',allInvoices.map(invoiceStatus));
  const oldState=$('invoiceState').value;
- $('invoiceState').innerHTML='<option value="">All</option>'+[...new Set([...allInvoices.map(x=>PEAnnual.isBadDebt(x)?'Bad Debits':String(x.status||'').trim()).filter(Boolean),'Bad Debits'])].sort().map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('');
+ $('invoiceState').innerHTML='<option value="">All</option>'+[...new Set([...allInvoices.map(x=>PEAnnual.isBadDebt(x)?'Bad Debit':String(x.status||'').trim()).filter(Boolean),'Bad Debit'])].sort().map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('');
  $('invoiceState').value=oldState;
 }
 function relatedFor(x){
@@ -251,7 +252,7 @@ function applyFilters(){
  const q=$('search').value.trim().toLowerCase(),c=$('company').value.trim(),d=$('department').value.trim(),p=$('project').value.trim(),po=$('po').value.trim(),payment=$('status').value.trim(),state=$('invoiceState').value.trim();
  const from=$('dateFrom').value,to=$('dateTo').value,dueFrom=$('dueFrom').value,dueTo=$('dueTo').value;
  const exact=(a,b)=>!b||String(a||'').toLowerCase()===b.toLowerCase();
- const dimension=x=>{const r=relatedFor(x);return exact(r.company,c)&&exact(r.department,d)&&exact(x.project_name,p)&&exact(x.po_no,po)&&exact(invoiceStatus(x),payment)&&exact(PEAnnual.isBadDebt(x)?'Bad Debits':x.status,state)&&(!q||[x.invoice_no,x.po_no,x.project_name,x.description,x.status,invoiceStatus(x),r.company,r.department].join(' ').toLowerCase().includes(q));};
+ const dimension=x=>{const r=relatedFor(x);return exact(r.company,c)&&exact(r.department,d)&&exact(x.project_name,p)&&exact(x.po_no,po)&&exact(invoiceStatus(x),payment)&&exact(PEAnnual.isBadDebt(x)?'Bad Debit':x.status,state)&&(!q||[x.invoice_no,x.po_no,x.project_name,x.description,x.status,invoiceStatus(x),r.company,r.department].join(' ').toLowerCase().includes(q));};
  peKpiBase=allInvoices.filter(dimension);
  const linkedIds=new Set(peKpiBase.map(i=>String(PEAnnual.orderFor(i)?.id)));
  const advanceOrders=pos.filter(x=>exact(x.company,c)&&exact(x.department,d)&&exact(x.project_name,p)&&exact(x.po_no,po)&&(!(payment||state)||linkedIds.has(String(x.id)))&&(!q||linkedIds.has(String(x.id))||[x.po_no,x.project_name,x.company,x.department,x.notes].join(' ').toLowerCase().includes(q)));
@@ -273,9 +274,9 @@ function render(){
  renderRegisterPager();
  const a=filtered,sum=f=>a.reduce((s,x)=>s+f(x),0);
  const values={ex:sum(x=>num(x.invoice_amount)),vat:sum(invoiceVat),gross:sum(invoiceGross),paid:sum(invoiceSettled),balance:sum(invoiceBalance),retention:sum(invoiceRetention),overdue:sum(x=>invoiceStatus(x)==='Overdue'?invoiceBalance(x):0)};
- const cards=[['Draft',money(sum(x=>String(x.status||'').trim().toLowerCase()==='draft'?invoiceGross(x):0)),'Including VAT'],['Waiting For approval',money(sum(x=>/^(?:2-)?waiting for approval$/i.test(String(x.status||'').trim())?invoiceGross(x):0)),'Including VAT'],['Invoice Value Ex VAT',money(values.ex),'Before VAT'],['VAT',money(values.vat),'VAT after advance'],['Invoice Total',money(values.gross),'Including VAT'],['Collected',money(values.paid),'Cumulative paid amount'],['Open Balance',money(values.balance),'Current collection balance'],['Overdue',money(values.overdue),'Past due date'],['Retention',money(values.retention),'Retention balance']];
+ const cards=[['Draft',money(sum(x=>String(x.status||'').trim().toLowerCase()==='draft'?invoiceGross(x):0)),'Including VAT'],['Waiting For Approval',money(sum(x=>/^(?:2-)?waiting for approval$/i.test(String(x.status||'').trim())?invoiceGross(x):0)),'Including VAT'],['Invoice Value Ex VAT',money(values.ex),'Before VAT'],['VAT',money(values.vat),'VAT after advance'],['Invoice Total',money(values.gross),'Including VAT'],['Collected',money(values.paid),'Cumulative paid amount'],['Open Balance',money(values.balance),'Current collection balance'],['Overdue',money(values.overdue),'Past due date'],['Retention',money(values.retention),'Retention balance']];
  $('kpis').innerHTML=cards.map(([l,v,s])=>`<article class="kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${s}</div></article>`).join('');
- const offset=(registerPage-1)*50;const rows=a.slice(offset,offset+50).map((x,index)=>{const i=offset+index;const status=invoiceStatus(x),cls=status==='Paid'?'':status==='Overdue'?'overdue':status==='Partially Paid'?'partial':status==='Unpaid'?'unpaid':'neutral';return `<tr data-access-department="${esc(relatedFor(x).department)}"><td><button class="invoice-drill" type="button" data-history-invoice="${i}">${esc(x.invoice_no||('Invoice '+(i+1)) )}</button></td><td>${esc(relatedFor(x).company)}</td><td>${esc(relatedFor(x).department)}</td><td>${esc(x.project_name)}</td><td>${esc(x.po_no)}</td><td>${esc(PEAnnual.orderFor(x)?.erp_code||'')}</td><td>${esc(displayDate(x.approval_date||x.start_date))}</td><td>${esc(displayDate(x.due_date))}</td><td class="num">${tableMoney(x.invoice_amount)}</td><td class="num">${tableMoney(x.advance_amortisation)}</td><td class="num">${tableMoney(x.net_invoice_amount??x.invoice_amount)}</td><td class="num">${tableMoney(invoiceVat(x))}</td><td class="num">${tableMoney(invoiceGross(x))}</td><td class="num">${tableMoney(invoiceSettled(x))}</td><td class="num">${tableMoney(invoiceBalance(x))}</td><td class="num">${tableMoney(invoiceRetention(x))}</td><td><span class="pill ${cls}">${esc(status)}</span></td><td>${esc(PEAnnual.isBadDebt(x)?'Bad Debits':x.status||'')}</td><td><button class="invoice-icon-action" type="button" title="Received Payments" aria-label="Received Payments" data-received-payments="${i}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg></button> ${registerRecordLinks('invoice',x)} ${PEAccess.can('invoices','delete')?`<button type="button" class="danger invoice-icon-action" title="Delete Invoice" aria-label="Delete Invoice" data-invoice-delete="${i}">⌫</button>`:''}</td></tr>`});
+ const offset=(registerPage-1)*50;const rows=a.slice(offset,offset+50).map((x,index)=>{const i=offset+index;const status=invoiceStatus(x),cls=status==='Paid'?'':status==='Overdue'?'overdue':status==='Partially Paid'?'partial':status==='Unpaid'?'unpaid':'neutral';return `<tr data-access-department="${esc(relatedFor(x).department)}"><td><button class="invoice-drill" type="button" data-history-invoice="${i}">${esc(x.invoice_no||('Invoice '+(i+1)) )}</button></td><td>${esc(relatedFor(x).company)}</td><td>${esc(relatedFor(x).department)}</td><td>${esc(x.project_name)}</td><td>${esc(x.po_no)}</td><td>${esc(PEAnnual.orderFor(x)?.erp_code||'')}</td><td>${esc(displayDate(x.approval_date||x.start_date))}</td><td>${esc(displayDate(x.due_date))}</td><td class="num">${tableMoney(x.invoice_amount)}</td><td class="num">${tableMoney(x.advance_amortisation)}</td><td class="num">${tableMoney(x.net_invoice_amount??x.invoice_amount)}</td><td class="num">${tableMoney(invoiceVat(x))}</td><td class="num">${tableMoney(invoiceGross(x))}</td><td class="num">${tableMoney(invoiceSettled(x))}</td><td class="num">${tableMoney(invoiceBalance(x))}</td><td class="num">${tableMoney(invoiceRetention(x))}</td><td><span class="pill ${cls}">${esc(status)}</span></td><td>${esc(PEAnnual.isBadDebt(x)?'Bad Debit':x.status||'')}</td><td><button class="invoice-icon-action" type="button" title="Received Payments" aria-label="Received Payments" data-received-payments="${i}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg></button> ${registerRecordLinks('invoice',x)} ${PEAccess.can('invoices','delete')?`<button type="button" class="danger invoice-icon-action" title="Delete Invoice" aria-label="Delete Invoice" data-invoice-delete="${i}">⌫</button>`:''}</td></tr>`});
  $('tableWrap').innerHTML=rows.length?`<table><colgroup><col style="width:4.8%"><col style="width:8%"><col style="width:5.5%"><col style="width:8%"><col style="width:5.2%"><col style="width:5%"><col style="width:5%"><col style="width:5%"><col style="width:5%"><col style="width:5%"><col style="width:5%"><col style="width:5%"><col style="width:5.5%"><col style="width:5.5%"><col style="width:5.5%"><col style="width:5%"><col style="width:4.5%"><col style="width:4.5%"><col style="width:8%"></colgroup><thead><tr><th>Invoice No. / Comments</th><th>Customer / Company</th><th>Department</th><th>Project</th><th>PO No.</th><th>ERP Code</th><th>Approval Date</th><th>Due Date</th><th>Amount Ex VAT</th><th>Advance Ex VAT</th><th>Net After Advance Ex VAT</th><th>VAT</th><th>Total Incl VAT</th><th>Settled Incl Released Retention</th><th>Open Balance</th><th>Retention</th><th>Payment Status</th><th>Invoice Status</th><th>Actions</th></tr></thead><tbody>${rows.join('')}</tbody></table>`:'<div class="empty">No invoices match the selected filters.</div>';
  $('tableWrap').querySelectorAll('[data-invoice-delete]').forEach(b=>b.onclick=()=>deleteRegisteredInvoice(filtered[Number(b.dataset.invoiceDelete)]));
  $('tableWrap').querySelectorAll('[data-received-payments]').forEach(b=>b.addEventListener('click',()=>openReceivedPayments(filtered[Number(b.dataset.receivedPayments)])));
@@ -492,7 +493,7 @@ async function loadEditableRecord(invoiceNo){
   $('modalMessage').textContent='Editable record loaded. Make your changes and save.';$('modalMessage').style.color='#0f766e';
  }catch(e){editingRecord=null;$('modalMessage').textContent='Cannot open edit form: '+(e.message||e);$('modalMessage').style.color='#b42318';$('saveEdit').disabled=true;}
 }
-function invoiceFormStatus(value){const s=String(value||'Draft').trim().toLowerCase();if(s==='draft')return 'Draft';if(/^(approved|3-approved|partially paid)$/.test(s))return 'Approved';if(/^(paid|complete|completed|competed|fully paid)$/.test(s))return 'Completed';if(/^(canceled|cancelled|void)$/.test(s))return 'Cancelled';if(s==='retention')return 'Retention';if(/^bad debits?$/.test(s))return 'Bad Debits';return 'Waiting For Approval';}
+function invoiceFormStatus(value){return PEInvoiceWorkflow.canonical(value);}
 function closeModal(){ $('editBackdrop').classList.remove('open');document.body.style.overflow='';$('saveEdit').disabled=false;editingRecord=null;}
 async function saveEdit(event){
  event.preventDefault();if(!editingRecord){$('modalMessage').textContent='No editable invoice record is loaded.';return;}

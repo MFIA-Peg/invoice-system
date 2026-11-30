@@ -22,7 +22,7 @@
     const outstanding=badDebt?0:shared?.balance??Math.max(0,round2(remaining-retentionBalance));
     const netPayable=Math.max(0,round2(payableTotal-retentionTotal));
     const dueDate=global.PEAnnual?.due(i)||(i.due_date?String(i.due_date).slice(0,10):null);
-    const paymentStatus=badDebt?'Bad Debits':outstanding<=0.005?(retentionBalance>0.005?'Retention Only':'Paid'):(collected>0.005?'Partially Paid':'Unpaid');
+    const paymentStatus=badDebt?'Bad Debit':outstanding<=0.005?(retentionBalance>0.005?'Retention Only':'Paid'):(collected>0.005?'Partially Paid':'Unpaid');
     return {invoiceBase,advance,vat,invoiceTotal,total:invoiceTotal,payableTotal,collected,outstanding,balance:outstanding,retentionAmount,retentionVat,retentionTotal,retentionReleased,retentionBalance,netPayable,dueDate,paymentStatus,badDebt,writtenOff};
   }
   global.PEFinancialMetrics={metrics,number:num,round2};

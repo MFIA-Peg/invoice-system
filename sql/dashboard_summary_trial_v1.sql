@@ -55,7 +55,7 @@ begin
       coalesce(nullif(btrim(pr.project_name),''),nullif(btrim(p.project_name),''),nullif(btrim(i.project_name),''),'Unassigned') as project,
       case when lower(btrim(coalesce(i.status,''))) in ('canceled','cancelled','void') then 'cancelled'
         when lower(btrim(coalesce(i.status,'')))='draft' then 'draft'
-        when lower(btrim(coalesce(i.status,''))) ~ '^(?:[12]-)?(?:submitted|pending|pending approval|awaiting approval|waiting approval|waiting for approval)$' then 'waiting' else 'issued' end as workflow,
+        when public.canonical_invoice_status(i.status)='Waiting For Approval' then 'waiting' else 'issued' end as workflow,
       (pg_catalog.floor(((coalesce((greatest(0,coalesce(i.invoice_amount,0))),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) as net,
       coalesce(p.vat,false) as taxable,
       greatest(0,coalesce(i.advance_amortisation,0)::double precision) as advance_ex_raw,
@@ -76,7 +76,7 @@ begin
     case when advance_invoice_id is null then net else net-advance_ex end as billing_net,
     case when advance_invoice_id is null then vat else payable_total-(net-advance_ex) end as billing_vat,
     case when advance_invoice_id is null then total else payable_total end as billing_total,
-    case when workflow='cancelled' then 'Cancelled' when workflow<>'issued' then 'Not Issued' when lower(btrim(coalesce(status,''))) in ('bad debit','bad debits') then 'Bad Debits' when balance<=.005 then case when retention>.005 then 'Retention Only' else 'Paid' end when collected>0 then 'Partially Paid' else 'Unpaid' end as payment,
+    case when workflow='cancelled' then 'Canceled' when workflow<>'issued' then 'Not Issued' when lower(btrim(coalesce(status,''))) in ('bad debit','bad debits') then 'Bad Debit' when balance<=.005 then case when retention>.005 then 'Retention Only' else 'Paid' end when collected>0 then 'Partially Paid' else 'Unpaid' end as payment,
     (workflow='issued' and due_date<v_today and balance>.005) as overdue,
     (workflow='draft' and invoice_date<=v_today) as draft_due,
     (workflow='issued' and nullif(btrim(invoice_no),'') is not null and lower(btrim(coalesce(status,''))) in ('approved','3-approved','partially paid','completed','paid','retention','bad debit','bad debits')) as eligible_retention
@@ -300,7 +300,7 @@ begin
   ),
   choices as (select distinct customer,department,project from invoices union select customer_label,department_label,project_label from po union select coalesce(nullif(btrim(company),''),'Unassigned'),coalesce(nullif(btrim(department),''),'Unassigned'),coalesce(nullif(btrim(project_name),''),'Unassigned') from pr where not exists(select 1 from po where po.project_id=pr.id)),
   choice_json as (select coalesce(jsonb_agg(to_jsonb(c) order by customer,department,project),'[]'::jsonb) as value from choices c),
-  status_json as (select coalesce(jsonb_agg(s order by s),'[]'::jsonb) as value from (select distinct case when lower(btrim(status)) in ('bad debit','bad debits') then 'Bad Debits' else btrim(status) end as s from invoices where nullif(btrim(status),'') is not null) st)
+  status_json as (select coalesce(jsonb_agg(s order by s),'[]'::jsonb) as value from (select distinct case when lower(btrim(status)) in ('bad debit','bad debits') then 'Bad Debit' else btrim(status) end as s from invoices where nullif(btrim(status),'') is not null) st)
   select jsonb_build_object('version',1,'asOf',v_today,'reportDate',v_report_date,'year',extract(year from v_today)::integer,'allPeriods',v_all_dates,'groupMetric',p_group_metric,
     'chartFocus',v_focus,'chartTotals',chart_totals.value,'progress',progress_json.value,'totals',totals.value,'counts',counts.value,'alerts',alerts.value,'groups',group_json.value,'monthly',month_json.value,'comparison',comparison_data.value,'financial',financial_json.value,'choices',choice_json.value,'invoiceStatuses',status_json.value)
     into v_result from totals,counts,alerts,group_json,month_json,choice_json,status_json,progress_json,chart_totals,comparison_data,financial_json;
