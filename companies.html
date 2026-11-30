@@ -190,7 +190,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,Segoe UI,Arial,sa
 <link rel="stylesheet" href="compact-layout.css?v=20261118c">
 <style>#projectModal{z-index:2200!important;overflow:auto;padding:4vh 16px;box-sizing:border-box}#projectModal>div{width:620px!important;max-width:100%!important;max-height:90vh;overflow:auto;margin:0 auto!important;padding:20px!important;box-sizing:border-box}#projectModal label{display:block;font-size:12px;color:#475569;margin-bottom:4px}#projectModal input:not(.pe-combobox-input),#projectModal select{width:100%;box-sizing:border-box;padding:8px}#projectLookupNote{font-size:12px;line-height:1.4}</style>
 <script src="project-lookups.js?v=20261123e"></script>
-<script src="purchase-order-lookups.js?v=20261123e" defer></script>
+<script src="purchase-order-lookups.js?v=20261130open-projects1" defer></script>
 <script src="invoice-entry-lookups.js?v=20261123g" defer></script>
 <script src="relationship-actions.js?v=20261118a"></script>
 <script src="searchable-selects.js?v=20261118b" defer></script>
@@ -1885,7 +1885,7 @@ async function openRequestedCreation(){
  document.querySelector('#dashboardHeaderCard .actions').prepend(back);
  if(mode==='project'){await addProject();return;}
  if(mode==='purchase-order'){
-  const project=executiveData.projects.find(row=>String(row.id)===params.get('project_id')&&row.status!=='Completed');
+  const project=executiveData.projects.find(row=>String(row.id)===params.get('project_id')&&/^(active|open|pending)$/i.test(String(row.status||'').trim()));
   if(!project){currentPOEditId=null;renderPOForm({po_date:localToday(),vat:true,retention_basis:'after_vat'},[],0,0,true);return;}
   currentPOEditId=null;
   renderPOForm({project_id:project.id,company:project.company,department:project.department,po_date:localToday(),vat:true},[project],0,0,true);
