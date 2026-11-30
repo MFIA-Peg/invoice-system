@@ -15,11 +15,27 @@
  .reports-page table.report-responsive-columns :is(a,button,.pill,.status,.pe-number){
   max-width:100%;min-width:0!important;white-space:normal!important;overflow-wrap:anywhere!important
  }
- .reports-page table.report-responsive-columns .report-payment-status{display:inline}
- .reports-page table.report-responsive-columns .report-record-actions{flex-wrap:wrap}
+ .reports-page table.report-responsive-columns :is(.report-record-actions,.report-payment-status){
+  display:flex;align-items:center;flex-wrap:nowrap;gap:clamp(1px,4%,5px);min-width:0
+ }
+ .reports-page table.report-responsive-columns .report-record-actions{justify-content:flex-start}
+ .reports-page table.report-responsive-columns :is(.report-history-link,.report-payment-status .status){
+  flex:0 1 auto;min-width:0;overflow-wrap:anywhere;white-space:normal
+ }
+ .reports-page table.report-responsive-columns .report-payment-status .status{padding-inline:clamp(0px,4%,4px)}
+ .reports-page table.report-responsive-columns :is(.report-detail-link,.report-payment-button){
+  flex:0 0 clamp(6px,27%,18px);width:clamp(6px,27%,18px)!important
+ }
+ .reports-page table.report-responsive-columns :is(.report-detail-link,.report-payment-button) svg{max-width:100%;height:auto}
  .reports-page table.report-responsive-columns :is(.report-column-button,.report-payment-button){margin-inline:0;max-width:100%;padding-inline:0!important}
  .reports-page table.report-responsive-columns button svg{max-width:100%}
 }
+.report-column-heading{display:flex;align-items:center;justify-content:inherit;gap:clamp(1px,4%,5px);min-width:0}
+.report-column-label{min-width:0;overflow-wrap:anywhere;white-space:normal}
+.report-column-heading .report-column-button{flex:0 0 clamp(6px,27%,18px);width:clamp(6px,27%,18px);min-width:0;max-width:100%;margin:0;padding:0}
+.report-column-heading .report-column-button svg{max-width:100%;height:auto}
+th[data-cell-align="number"] .report-column-heading{justify-content:flex-end}
+th[data-cell-align="center"] .report-column-heading{justify-content:center}
 .report-column-hidden{display:none!important}
 .report-visibility-dialog{box-sizing:border-box;width:min(360px,calc(100vw - 32px));max-height:80vh;overflow:auto;padding:18px;border:1px solid #cbd5e1;border-radius:8px;color:#14263d;background:#fff}
 .report-visibility-dialog::backdrop{background:#14263d80}

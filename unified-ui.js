@@ -124,6 +124,12 @@ function update(){
    for(const cell of first.cells){if(cell.classList.contains('report-column-hidden'))continue;for(let i=0;i<cell.colSpan;i++){const col=document.createElement('col');col.style.width=cell.getBoundingClientRect().width/cell.colSpan+'px';group.append(col);}}
    const copied=[...copy.querySelectorAll('th,td')];cells.forEach((cell,i)=>{const target=copied[i];if(!target)return;const s=getComputedStyle(cell);for(const key of ['font','fontSize','fontWeight','lineHeight','fontFamily','padding','border','boxSizing','color','textAlign','verticalAlign','whiteSpace','overflowWrap','letterSpacing'])target.style[key]=s[key];target.style.backgroundColor=background(cell);target.style.position='static';target.style.height=cell.getBoundingClientRect().height+'px';});
    for(const node of [copy,...copy.querySelectorAll('*')]){node.removeAttribute('id');node.removeAttribute('name');for(const attr of [...node.attributes])if(attr.name.startsWith('on'))node.removeAttribute(attr.name);if(node.matches('button,a,input,select,textarea'))node.tabIndex=-1;}
+   clone.addEventListener('click',event=>{
+    const button=event.target.closest('[data-report-column]');
+    if(!button)return;
+    const source=head.querySelector('[data-report-column="'+button.dataset.reportColumn+'"]');
+    if(source){event.stopPropagation();source.dispatchEvent(new CustomEvent('pe-floating-column-click',{detail:button}));}
+   });
    clone.append(group);if(head.tagName==='THEAD')clone.append(copy);else{const thead=document.createElement('thead');thead.append(copy);clone.append(thead);}entry.host.replaceChildren(clone);entry.clone=clone;entry.signature=signature;
   }
   entry.host.style.left=left+'px';entry.host.style.top=boundTop+'px';entry.host.style.width=(right-left)+'px';entry.host.style.height=hr.height+'px';entry.clone.style.transform='translateX('+(rect.left-left)+'px)';
