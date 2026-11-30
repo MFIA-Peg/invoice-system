@@ -15,8 +15,9 @@ function mount(){if(!context)return;
  el('returnDashboard').href=(C.dashboardUrl||C.trialUrl)(context.returnFilters);el('dashboardContextSummary').hidden=false;}
 
 function filters(){return C.clean({company:el('fCompany').value,department:el('fDepartment').value,project:el('fProject').value,from:el('fFrom').value,to:el('fTo').value,dueFrom:el('fDueFrom').value,dueTo:el('fDueTo').value,invoiceStatus:el('fInvoiceStatus').value,paymentStatus:el('fStatus').value,attention:context.filters.attention,focus:context.filters.focus});}
-function renderKpiReport(rows){
+function renderKpiReport(rows,filters){
  const invoiceIds=new Set(rows.filter(row=>row.id!=null).map(row=>text(row.id)));
+ peKpiScope={profile:'reports',periodFrom:filters.from,periodTo:filters.to,retentionPeriodFrom:filters.from,retentionPeriodTo:filters.to,invoiceIds:[...invoiceIds]};
  const orderIds=new Set(rows.filter(row=>row.order_id!=null).map(row=>text(row.order_id)));
  const records=PEAnnual.records();
  fp.invoices=invoices.filter(invoice=>invoiceIds.has(text(invoice.id)));
@@ -73,7 +74,7 @@ function getFinancialRows(f,name){
   const records=new Map(PEAnnual.records().invoices.map(invoice=>[text(invoice.id),invoice]));
   detailRows=(source||[]).filter(row=>(!row.id||!records.has(text(row.id))||PEReportState.matches(records.get(text(row.id))))&&(!order||row.po_no===order)&&
    (!search||[row.invoice_no,row.po_no,row.category].join(' ').toLowerCase().includes(search)));
-  renderKpiReport(detailRows);
+  renderKpiReport(detailRows,f);
   el('filterCount').textContent=detailRows.length+' financial entries';
   const amount=PEAnnual.round(detailRows.reduce((total,row)=>total+Number(row.amount),0));
   el('dashboardContextSummary').textContent=name+(kind?' · '+context.statusCategory+(context.opening?' · Opening Balance':context.futureRetention?' · Future Retention':''):'')+' · '+money(amount)+' · As of '+data.reportDate;

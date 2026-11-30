@@ -235,8 +235,9 @@ begin
     union all
     select 'pending',id,invoice_no,po_no,order_id,invoice_date,'Pending Approval',total::numeric from waiting
     union all
-    select 'retention',id,invoice_no,po_no,order_id,retention_due,'Retention',retention::numeric
-      from retained where retention>.005
+    select 'retention',id,invoice_no,po_no,order_id,event_date,'Retention',amount::numeric
+      from obligations where category='Retention' and amount>.005
+        and (event_date is not null or (v_from is null and v_to is null))
     union all
     select 'draft',id,invoice_no,po_no,order_id,invoice_date,'Draft',total::numeric from drafts
   ),

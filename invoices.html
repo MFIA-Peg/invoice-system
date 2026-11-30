@@ -37,7 +37,7 @@ button,.btn{border:0;border-radius:8px;padding:9px 13px;background:var(--blue);c
 :where(button,input,select,textarea){font-size:15px}
 }
 </style>
-<script src="annual-analytics.js?v=20261130workflow1"></script>
+<script src="annual-analytics.js?v=20261130retention-date1"></script>
 <script src="advance-payments.js?v=20261124seven1"></script>
 
 <link rel="stylesheet" href="workspace-layout.css?v=20261117b">
@@ -256,7 +256,7 @@ function applyFilters(){
  peKpiBase=allInvoices.filter(dimension);
  const linkedIds=new Set(peKpiBase.map(i=>String(PEAnnual.orderFor(i)?.id)));
  const advanceOrders=pos.filter(x=>exact(x.company,c)&&exact(x.department,d)&&exact(x.project_name,p)&&exact(x.po_no,po)&&(!(payment||state)||linkedIds.has(String(x.id)))&&(!q||linkedIds.has(String(x.id))||[x.po_no,x.project_name,x.company,x.department,x.notes].join(' ').toLowerCase().includes(q)));
- peKpiScope={profile:'invoices',periodFrom:from||dueFrom,periodTo:to||dueTo,invoiceIds:peKpiBase.map(i=>i.id),advancePoIds:advanceOrders.map(x=>x.id),advanceScopeIndependent:true};
+ peKpiScope={profile:'invoices',periodFrom:from||dueFrom,periodTo:to||dueTo,retentionPeriodFrom:from,retentionPeriodTo:to,invoiceDueFrom:dueFrom,invoiceDueTo:dueTo,invoiceIds:peKpiBase.map(i=>i.id),advancePoIds:advanceOrders.map(x=>x.id),advanceScopeIndependent:true};
  if(PEKPIFilter.active())filtered=PEKPIFilter.filter(peKpiBase,'invoice',peKpiScope);
  else filtered=peKpiBase.filter(x=>{if(!PEWorkspace.matches('invoice',x))return false;const date=dateOnly(x.approval_date||x.start_date),due=dateOnly(x.due_date);return (!from||date&&date>=from)&&(!to||date&&date<=to)&&(!dueFrom||due&&due>=dueFrom)&&(!dueTo||due&&due<=dueTo);});
  render();

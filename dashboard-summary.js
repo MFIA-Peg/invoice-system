@@ -18,6 +18,8 @@ function renderCards(snapshot,filters){
    return '<a class="kpi trial-card comparison-kpi" href="'+esc(href)+'"><span class="label"><span class="status-key" style="--series-color:'+statusColors[label]+'"></span>'
     +esc(label)+'</span><span class="value">'+esc(value)+'</span></a>';
   }).join('');
+  const retentionTotal=family.kind==='due'?['Retention Not Due','Retention Due','Retention Overdue'].reduce((total,label)=>total+(amounts.get(label)||0),0):0;
+  const retentionCard=family.kind==='due'?link(filters,'Due Status Comparison','<span class="label">Retention</span><span class="value">'+esc(money(retentionTotal/100))+'</span>',{statusCategory:'Retained'},'kpi trial-card comparison-kpi'):'';
   const retentionCards=family.kind==='due'?[
    {month:'opening',label:'Opening Retention',filter:{opening:true}},
    {month:'future_retention',label:'Future Retention',filter:{futureRetention:true}}
@@ -25,7 +27,7 @@ function renderCards(snapshot,filters){
    const amount=series.filter(item=>item.kind==='due'&&item.month===month&&(item.label.startsWith('Retention ')||item.label==='Retained')).reduce((sum,item)=>sum+Math.round(Number(item.amount)*100),0);
    return amount?link(filters,'Due Status Comparison','<span class="label"><span class="status-key" style="--series-color:'+statusColors.Retained+'"></span>'+label+'</span><span class="value">'+esc(money(amount/100))+'</span>',{statusCategory:'Retained',...filter},'kpi trial-card comparison-kpi'):'';
   }).join(''):'';
-  return '<section class="comparison-kpi-family"><h3>'+esc(family.name)+' status</h3><div class="comparison-kpi-cards">' +cards+retentionCards+'</div></section>';
+  return '<section class="comparison-kpi-family"><h3>'+esc(family.name)+' status</h3><div class="comparison-kpi-cards">' +cards+retentionCard+retentionCards+'</div></section>';
  }).join('');
 }
 function renderAlerts(s,f){
