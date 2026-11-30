@@ -2,8 +2,14 @@
 
 @media screen{
  .reports-page table.report-responsive-columns{width:100%;min-width:0!important;table-layout:auto!important}
- .reports-page table.report-responsive-columns th,.reports-page table.report-responsive-columns td{white-space:normal;overflow-wrap:normal}
- .reports-page table.report-responsive-columns td.num{white-space:nowrap;font-variant-numeric:tabular-nums}
+ .reports-page table.report-responsive-columns th,.reports-page table.report-responsive-columns td{
+  padding:7px 9px!important;
+  text-align:left!important;
+  white-space:nowrap!important;
+  overflow-wrap:normal;
+ }
+ .reports-page table.report-responsive-columns td.num{text-align:right!important;font-variant-numeric:tabular-nums}
+ .reports-page table.report-responsive-columns :is(a,button,.pill,.status,.report-payment-status){white-space:nowrap!important;overflow-wrap:normal}
 }
 .report-column-hidden{display:none!important}
 .report-visibility-dialog{box-sizing:border-box;width:min(360px,calc(100vw - 32px));max-height:80vh;overflow:auto;padding:18px;border:1px solid #cbd5e1;border-radius:8px;color:#14263d;background:#fff}

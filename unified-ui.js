@@ -41,6 +41,7 @@ function enhance(){
   const headers=[...table.querySelectorAll(':scope>thead>tr:first-child>th')];
   if(!headers.length)return;
   table.classList.add('pe-register');table.parentElement.classList.add('pe-register-scroll');
+  if(table.classList.contains('report-responsive-columns'))return;
   let group=table.querySelector(':scope>colgroup');
   if(!group){group=document.createElement('colgroup');table.prepend(group);}
   if(group.children.length!==headers.length)group.innerHTML=headers.map(()=>'<col>').join('');

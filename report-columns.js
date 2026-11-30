@@ -40,6 +40,7 @@ const submit=()=>{if(!['empty','notempty'].includes(op.value)&&(!a.value||op.val
 document.body.append(menu);const r=b.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(innerWidth-288,r.right-280))+'px';menu.style.top=Math.max(8,Math.min(innerHeight-menu.offsetHeight-8,r.bottom+4))+'px';a.focus();}
 function applyVisibility(host,table,headers){
  table.classList.add('report-responsive-columns');
+ table.querySelector(':scope > colgroup')?.remove();
  const hidden=hiddenColumns.get(host.id);
  const isHidden=index=>index>0&&hidden?.has(text(headers[index]));
  for(const row of table.rows){
