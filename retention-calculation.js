@@ -9,5 +9,13 @@
   const retentionVat=basis(po)==='after_vat'&&po?.vat===true?round(base*.15):0;
   return {amount:retentionAmount,vat:retentionVat,total:round(retentionAmount+retentionVat)};
  }
- global.PERetention={basis,label,calculate};
+ function dueStatus(total,open,dueDate,asOf){
+  if(Number(total||0)<=.005)return '';
+  if(Number(open||0)<=.005)return 'Paid';
+  const due=String(dueDate||'').slice(0,10);
+  if(!due)return '';
+  const today=asOf||new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  return due<today?'Overdue':due===today?'Due':'Not Due';
+ }
+ global.PERetention={basis,label,calculate,dueStatus};
 })(window);

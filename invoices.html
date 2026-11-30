@@ -44,7 +44,7 @@ button,.btn{border:0;border-radius:8px;padding:9px 13px;background:var(--blue);c
 <script src="workspace-ui.js?v=20261125r56"></script>
 <link rel="stylesheet" href="compact-layout.css?v=20261118c">
 <script src="searchable-selects.js?v=20261118b" defer></script>
-<script src="retention-calculation.js?v=20261118a"></script>
+<script src="retention-calculation.js?v=20261130retention2"></script>
 <script src="invoice-workflow.js?v=20261130workflow1"></script>
 
 <style>
@@ -133,7 +133,7 @@ button,.btn{border:0;border-radius:8px;padding:9px 13px;background:var(--blue);c
 </div></section>
 <section class="panel"><div class="panelhead"><div><h2>Invoice Register</h2><div class="muted" id="resultCount">Loading records...</div></div></div><div class="tablewrap" id="tableWrap"><div class="empty">Loading invoices...</div></div><div class="footer"><span>Read source: invoice_details_with_retention · Edit source: invoices.</span><span>Currency: SAR</span></div></section>
 </main>
-<dialog id="receivedPayments" aria-labelledby="receivedPaymentsTitle"><div class="panelhead"><h2 id="receivedPaymentsTitle">Received Payments</h2><button type="button" id="closeReceivedPayments">Close</button></div><div id="paymentStatusMessage" role="status" aria-live="polite"></div><div class="actions"><button type="button" id="addReceivedPayment" class="invoice-icon-action" title="Add Payment" aria-label="Add Payment" hidden>＋</button></div><form id="receivedPaymentForm" hidden><h3 id="paymentFormTitle">Add Payment</h3><div class="payment-form-grid"><div class="field"><label for="rpDate">Payment date</label><input id="rpDate" type="date" required></div><div class="field"><label for="rpAmount">Amount (SAR)</label><input id="rpAmount" type="number" min="0.01" step="0.01" required></div><div class="field"><label for="rpMethod">Payment method</label><input id="rpMethod" value="Bank Transfer" required></div><div class="field"><label for="rpReference">Reference</label><input id="rpReference"></div></div><div class="field"><label for="rpNotes">Notes</label><textarea id="rpNotes" rows="2"></textarea></div><div class="actions"><button type="submit" id="saveReceivedPayment" title="Save Payment" aria-label="Save Payment">✓</button><button type="button" id="cancelReceivedPayment" title="Cancel" aria-label="Cancel">×</button></div></form><div id="receivedPaymentsContent"></div></dialog>
+<dialog id="receivedPayments" aria-labelledby="receivedPaymentsTitle"><div class="panelhead"><h2 id="receivedPaymentsTitle">Received Payments</h2><button type="button" id="closeReceivedPayments">Close</button></div><div id="paymentStatusMessage" role="status" aria-live="polite"></div><div class="actions"><button type="button" id="addReceivedPayment" class="invoice-icon-action" title="Add Payment" aria-label="Add Payment" hidden>＋</button></div><form id="receivedPaymentForm" hidden><h3 id="paymentFormTitle">Add Payment</h3><div class="payment-form-grid"><div class="field"><label for="rpKind">Payment Type</label><select id="rpKind"><option value="invoice">Invoice Payment</option><option value="retention">Retention Payment</option></select><label for="rpDate">Payment date</label><input id="rpDate" type="date" required></div><div class="field"><label for="rpAmount">Amount (SAR)</label><input id="rpAmount" type="number" min="0.01" step="0.01" required></div><div class="field"><label for="rpMethod">Payment method</label><input id="rpMethod" value="Bank Transfer" required></div><div class="field"><label for="rpReference">Reference</label><input id="rpReference"></div></div><div class="field"><label for="rpNotes">Notes</label><textarea id="rpNotes" rows="2"></textarea></div><div class="actions"><button type="submit" id="saveReceivedPayment" title="Save Payment" aria-label="Save Payment">✓</button><button type="button" id="cancelReceivedPayment" title="Cancel" aria-label="Cancel">×</button></div></form><div id="receivedPaymentsContent"></div></dialog>
 <dialog id="invoiceHistory" aria-labelledby="invoiceHistoryTitle"><div class="panelhead"><h2 id="invoiceHistoryTitle">Invoice comments</h2><button type="button" id="closeHistory">Close</button></div><div class="field"><label for="invoiceComment">New comment</label><textarea id="invoiceComment" rows="4" placeholder="Write a comment… saved automatically after you stop typing." style="width:100%;resize:vertical;box-sizing:border-box;padding:10px"></textarea></div><div id="invoiceCommentStatus" role="status" aria-live="polite"></div><div class="actions" style="margin:10px 0"><button type="button" id="newInvoiceComment">New comment</button><button type="button" id="retryInvoiceComment" hidden>Retry saving</button></div><div id="invoiceHistoryContent" aria-live="polite"></div></dialog>
 
 
@@ -399,7 +399,7 @@ async function openReceivedPayments(invoice,reopen=true){
 function renderReceivedPayments(){
  const total=receivedRows.reduce((sum,c)=>sum+num(c.amount),0);
  $('receivedPaymentsContent').innerHTML='<p>'+receivedRows.length+' payments · Total: '+esc(money(total))+'</p>'+
- (receivedRows.length?'<div class="tablewrap"><table><thead><tr><th>Payment Date</th><th>Amount (SAR)</th><th>Method</th><th>Reference</th><th>Notes</th><th>Actions</th></tr></thead><tbody>'+receivedRows.map((c,index)=>'<tr><td>'+esc(displayDate(c.collection_date))+'</td><td>'+esc(tableMoney(c.amount))+'</td><td>'+esc(c.payment_method||'—')+'</td><td>'+esc(c.reference_no||'—')+'</td><td>'+esc(c.notes||'—')+'</td><td>'+
+ (receivedRows.length?'<div class="tablewrap"><table><thead><tr><th>Payment Date</th><th>Payment Type</th><th>Amount (SAR)</th><th>Method</th><th>Reference</th><th>Notes</th><th>Actions</th></tr></thead><tbody>'+receivedRows.map((c,index)=>'<tr><td>'+esc(displayDate(c.collection_date))+'</td><td>'+esc(c.collection_kind==='retention'?'Retention Payment':'Invoice Payment')+'</td><td>'+esc(tableMoney(c.amount))+'</td><td>'+esc(c.payment_method||'—')+'</td><td>'+esc(c.reference_no||'—')+'</td><td>'+esc(c.notes||'—')+'</td><td>'+
  (paymentPermissions.edit?'<button class="invoice-icon-action" type="button" data-payment-edit="'+index+'" title="Edit Payment" aria-label="Edit Payment">✎</button>':'')+
  (paymentPermissions.delete?'<button class="invoice-icon-action danger" type="button" data-payment-delete="'+index+'" title="Delete Payment" aria-label="Delete Payment">⌫</button>':'')+'</td></tr>').join('')+'</tbody></table></div>':'<p>No received payments are recorded for this invoice.</p>');
  $('receivedPaymentsContent').querySelectorAll('[data-payment-edit]').forEach(b=>b.onclick=()=>showPaymentForm(receivedRows[Number(b.dataset.paymentEdit)]));
@@ -407,13 +407,15 @@ function renderReceivedPayments(){
 }
 function setPaymentBusy(value){
  paymentBusy=value;
- $('receivedPayments').querySelectorAll('button,input,textarea').forEach(e=>e.disabled=value);
+ $('receivedPayments').querySelectorAll('button,input,textarea,select').forEach(e=>e.disabled=value);if(editingPayment)$('rpKind').disabled=true;
 }
 function showPaymentForm(payment=null){
  if(paymentBusy||!(payment?paymentPermissions.edit:paymentPermissions.add))return;
  editingPayment=payment;
  $('receivedPaymentForm').reset();$('paymentFormTitle').textContent=payment?'Edit Payment':'Add Payment';
  $('rpDate').value=payment?dateOnly(payment.collection_date):new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ $('rpKind').value=payment?.collection_kind||'invoice';
+ $('rpKind').disabled=Boolean(payment);
  $('rpAmount').value=payment?num(payment.amount).toFixed(2):'';
  $('rpMethod').value=payment?.payment_method||'Bank Transfer';
  $('rpReference').value=payment?.reference_no||'';$('rpNotes').value=payment?.notes||'';
@@ -432,15 +434,17 @@ $('receivedPaymentForm').addEventListener('submit',async event=>{
  event.preventDefault();if(paymentBusy||!receivedInvoice)return;
  const old=editingPayment,id=receivedInvoice.id,amount=Number($('rpAmount').value),collectionDate=$('rpDate').value;
  if(!Number.isFinite(amount)||amount<=0||Math.abs(amount*100-Math.round(amount*100))>.00001||!/^\d{4}-\d{2}-\d{2}$/.test(collectionDate))return paymentMessage('Enter a valid date and a positive amount with at most two decimals.',true);
- const payload={collection_date:collectionDate,amount,payment_method:$('rpMethod').value.trim()||'Bank Transfer',reference_no:$('rpReference').value.trim()||null,notes:$('rpNotes').value.trim()||null};
+ const paymentKind=$('rpKind').value;
+ const payload={collection_date:collectionDate,amount,collection_kind:paymentKind,payment_method:$('rpMethod').value.trim()||'Bank Transfer',reference_no:$('rpReference').value.trim()||null,notes:$('rpNotes').value.trim()||null};
  setPaymentBusy(true);paymentMessage('Saving…');
  try{
   const permissions=await readPaymentPermissions();
   if(!(old?permissions.edit:permissions.add))throw new Error('You do not have permission for this action.');
   const current=await db.from('invoice_details_with_retention').select('*').eq('id',id).single();
   if(current.error)throw current.error;
-  const balance=Math.max(0,num(current.data.collection_balance_after_advance??current.data.open_balance));
-  if(amount>balance+num(old?.amount)+.005)throw new Error('Amount exceeds the available invoice balance: '+money(balance+num(old?.amount)));
+  const balance=paymentKind==='retention'?Math.max(0,num(current.data.retention_balance))
+   :PEAnnual.metrics(current.data,PEAnnual.orderFor(current.data)).balance;
+  if(amount>balance+num(old?.amount)+.005)throw new Error('Amount exceeds the available balance: '+money(balance+num(old?.amount)));
   let query=old?db.from('invoice_collections').update(payload).eq('id',old.id).eq('invoice_id',id).eq('amount',old.amount).eq('collection_date',old.collection_date):db.from('invoice_collections').insert({...payload,invoice_id:id});
   const result=await query.select('id');
   if(result.error)throw result.error;

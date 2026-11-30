@@ -195,7 +195,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,Segoe UI,Arial,sa
 <script src="relationship-actions.js?v=20261118a"></script>
 <script src="searchable-selects.js?v=20261118b" defer></script>
 <link rel="stylesheet" href="customer-table.css?v=20261118b">
-<script src="retention-calculation.js?v=20261118a"></script>
+<script src="retention-calculation.js?v=20261130retention2"></script>
 <script src="invoice-workflow.js?v=20261130workflow1"></script>
 <link rel="stylesheet" href="unified-ui.css?v=20261123g">
 <script src="access-control.js?v=20261123c"></script>
@@ -894,7 +894,7 @@ async function addInvoice(poNo, projectId){
       <div class="invoice-field"><label>Invoice Date</label><input id="new_inv_start_date" type="date"></div>
       <div class="invoice-field"><label>Approval Date</label><input id="new_inv_approval_date" type="date" oninput="updateNewInvoiceTotals()"></div>
       <div class="invoice-field"><label>Payment Terms (Days)</label><input id="new_inv_terms" type="number" min="0" value="60" oninput="updateNewInvoiceTotals()"></div>
-      <div class="invoice-field"><label>Due Date</label><input id="new_inv_due_date" value="" readonly></div>
+      <div class="invoice-field"><label>Invoice Due Date</label><input id="new_inv_due_date" value="" readonly></div>
       <div class="invoice-field"><label>Overdue Status</label><input id="new_inv_overdue_status" value="Not Due" readonly></div>
       <div class="invoice-field"><label>Completed Date</label><input id="new_inv_completed_date" type="date"></div>
       <div class="invoice-field"><label>Description</label><textarea id="new_inv_description" rows="2"></textarea></div>
@@ -1053,6 +1053,7 @@ async function showInvoiceDetails(invoiceId){
   window.currentPOForInvoice = invoicePO || {};
   originalInvoiceOrder = invoicePO;
   originalInvoiceNumber = data.invoice_no;
+  originalInvoiceRetention={amount:Number(data.retention_amount||0),vat:Number(data.retention_vat||0),due:toDateInput(data.retention_due_date),approval:toDateInput(data.approval_date),invoiceAmount:Number(data.invoice_amount||0)};
   originalInvoiceStage = invoiceFormStatus(data.status);
   originalInvoiceApproved = Boolean(data.approval_date);
   originalInvoicePaid = Number(data.paid_amount||0)+Number(data.retention_released_amount||0);
@@ -1077,7 +1078,7 @@ async function showInvoiceDetails(invoiceId){
     ["start_date", "Invoice Date", toDateInput(data.start_date), "date"],
     ["approval_date", "Approval Date", toDateInput(data.approval_date), "date"],
     ["payment_terms", "Payment Terms (Days)", data.payment_terms ?? "", "number"],
-    ["due_date", "Due Date", toDateInput(data.due_date), "calculated"],
+    ["due_date", "Invoice Due Date", toDateInput(data.due_date), "calculated"],
     ["completed_date", "Completed Date", toDateInput(data.completed_date), "date"],
     ["invoice_amount", "Invoice Amount (Excl. VAT)", data.invoice_amount ?? 0, "number"],
     ["advance_amortisation", "Advance Amortisation", data.advance_amortisation ?? 0, "calculated"],
@@ -1086,7 +1087,9 @@ async function showInvoiceDetails(invoiceId){
     ["retention_total", "Total Retention", data.retention_total ?? (Number(data.retention_amount||0)+Number(data.retention_vat||0)), "calculated"],
     ["net_payable", "Net Payable After Retention", data.net_payable_after_advance ?? data.net_payable ?? 0, "calculated"],
     ["retention_due_date", "Retention Due Date", toDateInput(data.retention_due_date), "calculated"],
-    ["retention_released_amount", "Retention Released Amount", data.retention_released_amount ?? 0, "number"],
+    ["retention_released_amount", "Retention Paid Amount", data.retention_released_amount ?? 0, "readonly"],
+    ["retention_classification", "Due Status", "", "calculated"],
+    ["retention_due_status", "Retention Due Status", "", "calculated"],
     ["paid_amount", "Paid Amount (Incl. VAT)", data.paid_amount ?? 0, "number"],
     ["vat_amount", "VAT Amount After Advance", Number(data.vat_after_advance ?? data.vat_amount ?? 0).toFixed(2), "calculated"],
     ["invoice_total", "Invoice Total After Advance", Number(data.invoice_total_after_advance ?? data.invoice_total ?? 0).toFixed(2), "calculated"],
@@ -1106,7 +1109,7 @@ async function showInvoiceDetails(invoiceId){
   const groups=[
    {title:'1. General Identification Data',keys:['invoice_no','invoice_type','status','po_no','destination_po','project_id','project_name','start_date','approval_date','payment_terms','due_date','completed_date','description']},
    {title:'2. Financial Item Data',keys:['invoice_amount','vat_amount','invoice_total','net_invoice_amount']},
-   {title:'3. Retention and Advance Payment Deductions',keys:['advance_source','advance_deduction','advance_amortisation','retention_amount','retention_vat','retention_total','net_payable','retention_due_date']},
+   {title:'3. Retention and Advance Payment Deductions',keys:['advance_source','advance_deduction','advance_amortisation','retention_amount','retention_vat','retention_total','net_payable','retention_due_date','retention_classification','retention_due_status']},
    {title:'4. Collections and Payments',keys:['paid_amount','open_balance','payment_status','overdue_status','retention_released_amount','erp']}
   ];
   const fieldMap=new Map(fields.map(f=>[f[0],f]));
@@ -1126,6 +1129,18 @@ async function showInvoiceDetails(invoiceId){
   });
 }
 
+function invoiceRetentionSettings(amount,order,isAdvance,isDraft,approval){
+ if(isAdvance||isDraft)return {amount:0,vat:0,due:''};
+ const old=originalInvoiceRetention;
+ const sameOrder=String(order.id)===String(originalInvoiceOrder?.id);
+ if(sameOrder&&old&&(old.amount+old.vat>0||old.due)){
+  const unchanged=amount===old.invoiceAmount;
+  const amounts=unchanged?old:PERetention.calculate(amount,order);
+  const days=old.due&&old.approval?Math.round((Date.parse(old.due)-Date.parse(old.approval))/86400000):Number(order.retention_period_days||0);
+  return {amount:amounts.amount,vat:amounts.vat,due:approval===old.approval&&old.due?old.due:approval?calculateDueDate(approval,days):''};
+ }
+ return {...PERetention.calculate(amount,order),due:approval&&order.retention_applicable?calculateDueDate(approval,Number(order.retention_period_days||0)):''};
+}
 function updateExistingInvoiceTotals(){
   const amount = Number(document.getElementById("inv_invoice_amount")?.value || 0);
   const paid = Number(document.getElementById("inv_paid_amount")?.value || 0);
@@ -1141,10 +1156,10 @@ function updateExistingInvoiceTotals(){
   const vat = currentInvoiceVat ? netInvoiceAmount * 0.15 : 0;
   const total = netInvoiceAmount + vat;
   const pct = po.retention_applicable ? Number(po.retention_percentage || 0) / 100 : 0;
-  const {amount:retentionBase,vat:retentionVat}=PERetention.calculate(amount,isAdvance?null:po);
+  const held=invoiceRetentionSettings(amount,po,isAdvance,document.getElementById('inv_status').value==='Draft',document.getElementById('inv_approval_date').value);
+  const retentionBase=held.amount,retentionVat=held.vat;
   const approval = document.getElementById("inv_approval_date")?.value || "";
-  const retentionDue = approval && !isAdvance && po.retention_applicable
-    ? calculateDueDate(approval, Number(po.retention_period_days || 0)) : "";
+  const retentionDue = held.due;
   const dueDate = calculateDueDate(approval, document.getElementById("inv_payment_terms")?.value);
   const badDebt=/^bad debits?$/i.test(document.getElementById("inv_status")?.value||"");
   const balance = badDebt?0:Math.max(0, total - paid);
@@ -1167,6 +1182,8 @@ function updateExistingInvoiceTotals(){
   set("inv_retention_vat", retentionVat.toFixed(2));
   set("inv_retention_total", (retentionBase+retentionVat).toFixed(2));
   set("inv_retention_due_date", retentionDue);
+  set("inv_retention_classification",Math.min(retained,remaining)>.005?"Retention":"");
+  set("inv_retention_due_status",PERetention.dueStatus(retentionBase+retentionVat,Math.min(retained,remaining),retentionDue));
   set("inv_net_payable", Math.max(0,total-retentionBase-retentionVat).toFixed(2));
 }
 
@@ -1178,7 +1195,7 @@ function getOverdueStatus(dueDate, balance){
   return String(dueDate).slice(0,10) < todayText ? "Overdue" : "Not Overdue";
 }
 
-let originalInvoiceOrder, originalInvoiceNumber, originalInvoiceAdvance, originalInvoiceStage, originalInvoiceApproved, originalInvoicePaid, invoiceEditSaving = false;
+let originalInvoiceOrder, originalInvoiceNumber, originalInvoiceAdvance, originalInvoiceStage, originalInvoiceApproved, originalInvoicePaid, originalInvoiceRetention, invoiceEditSaving = false;
 let invoiceAdvanceRecord = {}, invoiceAdvanceSources = [];
 
 function enableExplicitAdvanceFields(){
@@ -1308,8 +1325,8 @@ async function persistInvoiceChanges(number){
     alert('Enter a positive advance deduction within the invoice amount.');return;
   }
   const explicitMode = invoiceAdvanceSources.length>0||Boolean(invoiceAdvanceRecord.advance_invoice_id);
-  const retentionApplies = !isAdvance&&!isDraft&&po.retention_applicable === true;
-  const {amount:retentionAmount,vat:retentionVat}=PERetention.calculate(amount,isAdvance||isDraft?null:po);
+  const approvalDate = isDraft?null:document.getElementById("inv_approval_date").value || null;
+  const {amount:retentionAmount,vat:retentionVat,due:retentionDueDate}=invoiceRetentionSettings(amount,po,isAdvance,isDraft,approvalDate);
   let advanceAmortisation = moved ? 0 : originalInvoiceAdvance;
   if (isAdvance) advanceAmortisation=0;
   else if (explicitMode) advanceAmortisation=moved?0:explicitDeduction;
@@ -1322,9 +1339,6 @@ async function persistInvoiceChanges(number){
       return;
     }
   }
-  const approvalDate = isDraft?null:document.getElementById("inv_approval_date").value || null;
-  const retentionDueDate = approvalDate && retentionApplies
-    ? calculateDueDate(approvalDate, Number(po.retention_period_days || 0)) : null;
 
   const updates = {
     invoice_no: number,
@@ -1337,10 +1351,9 @@ async function persistInvoiceChanges(number){
     invoice_amount: amount,
     paid_amount: paid,
     advance_amortisation: advanceAmortisation,
-    retention_released_amount: Number(document.getElementById("inv_retention_released_amount")?.value || 0),
     retention_amount: Number(retentionAmount.toFixed(2)),
     retention_vat: Number(retentionVat.toFixed(2)),
-    retention_due_date: retentionDueDate,
+    retention_due_date: retentionDueDate||null,
     erp: document.getElementById("inv_erp").checked,
     description: document.getElementById("inv_description").value
   };

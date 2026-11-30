@@ -99,7 +99,7 @@ begin
   orders as materialized (select p.*,(pg_catalog.floor(((coalesce((coalesce(po_value_ex_vat,0)::double precision*case when vat then 1.15::double precision else 1::double precision end),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) as gross from order_scope p where po_date is null or po_date::date<=v_report_date),
   period_orders as materialized (select * from orders where po_date is not null and (v_start is null or po_date::date>=v_start) and (v_end is null or po_date::date<=v_end)),
   order_billing as materialized (select order_id,sum(billing_total) as billed from invoices where workflow='issued' and approval_date<=v_report_date group by order_id),
-  receipts as materialized (select c.id,c.invoice_id,c.collection_date,c.amount,i.customer,i.department,i.project,i.order_id from public.invoice_collections c join live i on i.id=c.invoice_id
+  receipts as materialized (select c.id,c.invoice_id,c.collection_date,c.amount,c.collection_kind,i.customer,i.department,i.project,i.order_id from public.invoice_collections c join live i on i.id=c.invoice_id
     where (select public.can_read_module('collections')) and (v_start is null or c.collection_date>=v_start) and (v_end is null or c.collection_date<=v_end)),
   advances as materialized (select a.id,a.po_id,a.payment_date,a.amount,p.customer_label as customer,p.department_label as department,p.project_label as project from public.po_advance_payments a join order_scope p on p.id=a.po_id
     where (select public.can_read_module('collections')) and a.payment_date is not null and (v_start is null or a.payment_date>=v_start) and (v_end is null or a.payment_date<=v_end)),
@@ -177,7 +177,8 @@ begin
   month_sums as (select month,series,(pg_catalog.floor(((coalesce((sum(amount)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) as amount from month_events group by month,series),
   month_json as (select coalesce(jsonb_agg(jsonb_build_object('month',month,'series',series,'amount',amount) order by month,series),'[]'::jsonb) as value from month_sums),
   cutoff_receipts as materialized (
-    select c.invoice_id, sum(c.amount)::double precision as paid_through_cutoff
+    select c.invoice_id, sum(c.amount)::double precision as paid_through_cutoff,
+      sum(c.amount) filter(where c.collection_kind='retention') as retention_through_cutoff
     from public.invoice_collections c join live i on i.id=c.invoice_id
     where c.collection_date::date<=v_report_date and (select public.can_read_module('collections'))
     group by c.invoice_id
@@ -186,7 +187,7 @@ begin
     select i.*,
       greatest(0,i.payable_total-case when v_report_date>=v_today then i.paid+i.released
         else coalesce(c.paid_through_cutoff,0) end) as remaining_cutoff,
-      greatest(0,i.held_raw-case when v_report_date>=v_today then i.released else 0 end) as held_cutoff
+      greatest(0,i.held_raw-case when v_report_date>=v_today then i.released else coalesce(c.retention_through_cutoff,0) end) as held_cutoff
     from live i left join cutoff_receipts c on c.invoice_id=i.id
     where i.workflow='issued' and i.approval_date<=v_report_date
       and (v_report_date>=v_today or (select public.can_read_module('collections')))
@@ -213,7 +214,7 @@ begin
         and (v_end is null or event_date<=v_end) and amount>.005
     union all
     select 'actual', i.id, i.invoice_no, i.po_no, i.order_id, r.collection_date::date,
-      case when i.invoice_type='advance_payment' then 'Advance collection' else 'Invoice collection' end,
+      case when r.collection_kind='retention' then 'Retention collection' when i.invoice_type='advance_payment' then 'Advance collection' else 'Invoice collection' end,
       r.amount::numeric
     from receipts r join live i on i.id=r.invoice_id where i.workflow<>'draft' and r.collection_date::date<=least(v_report_date,v_today)
     union all
@@ -249,7 +250,7 @@ begin
       'rows',coalesce((select jsonb_agg(to_jsonb(r) order by event_date nulls last, invoice_no, category)
         from (select measure,id,invoice_no,po_no,order_id,event_date,category,round(amount,2) as amount
           from kpi_rows where measure=p_filters->>'financialMeasure') r),'[]'::jsonb),
-      'undatedRetentionReleases',(select count(*) from live where released>.005),
+      'undatedRetentionReleases',(select count(*) from live i where i.released>coalesce((select sum(c.amount) from public.invoice_collections c where c.invoice_id=i.id and c.collection_kind='retention'),0)+.005),
       'historicalUnavailable',v_report_date<v_today and NOT coalesce((select public.can_read_module('collections')),false)
     ) as value
   ),
