@@ -195,11 +195,11 @@ begin
   obligations as (
     select id, invoice_no, po_no, order_id, due_date as event_date,
       case when invoice_type='advance_payment' then 'Advance invoice' else 'Invoice' end as category,
-      greatest(0,remaining_cutoff-least(held_cutoff,remaining_cutoff)) as amount
+      least(balance,greatest(0,remaining_cutoff-least(held_cutoff,remaining_cutoff))) as amount
     from cutoff_balances
     union all
     select id, invoice_no, po_no, order_id, retention_due, 'Retention',
-      least(held_cutoff,remaining_cutoff) from cutoff_balances
+      least(retention,held_cutoff,remaining_cutoff) from cutoff_balances
   ),
   financial_rows as materialized (
     select 'overdue' as measure, id, invoice_no, po_no, order_id, event_date, category, amount::numeric
