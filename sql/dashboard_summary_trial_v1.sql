@@ -214,7 +214,7 @@ begin
         and (v_end is null or event_date<=v_end) and amount>.005
     union all
     select 'actual', i.id, i.invoice_no, i.po_no, i.order_id, r.collection_date::date,
-      case when r.collection_kind='retention' then 'Retention collection' when i.invoice_type='advance_payment' then 'Advance collection' else 'Invoice collection' end,
+      case when i.invoice_type='advance_payment' then 'Advance collection' else 'Invoice collection' end,
       r.amount::numeric
     from receipts r join live i on i.id=r.invoice_id where i.workflow<>'draft' and r.collection_date::date<=least(v_report_date,v_today)
     union all
@@ -258,28 +258,29 @@ begin
     select 'invoice' as kind, i.id, i.invoice_no, i.po_no, i.order_id,
       i.invoice_date as event_date,
       case i.workflow when 'draft' then 'Not Issued' when 'waiting' then 'Not Approved' else 'Approved' end as category,
-      i.billing_total::numeric as amount
+      i.billing_total::numeric as amount, false as is_retention
     from live i
     union all
     select 'due', o.id, o.invoice_no, o.po_no, o.order_id, o.event_date,
-      case when o.category='Retention' then 'Retained' when o.event_date<v_report_date then 'Overdue'
-        when o.event_date=v_report_date then 'Due' else 'Not Due' end, o.amount::numeric
+      concat(case when o.category='Retention' then 'Retention ' else '' end,
+        case when o.event_date<v_report_date then 'Overdue' when o.event_date=v_report_date then 'Due' else 'Not Due' end),
+      o.amount::numeric, o.category='Retention'
     from obligations o where o.amount>.005
     union all
-    select 'collection', r.id, r.invoice_no, r.po_no, r.order_id, r.event_date, 'Collected', r.amount
+    select 'collection', r.id, r.invoice_no, r.po_no, r.order_id, r.event_date, 'Collected', r.amount, false
     from financial_rows r where r.measure='actual' and r.event_date<=least(v_today,v_report_date)
     union all
     select 'collection', o.id, o.invoice_no, o.po_no, o.order_id, o.event_date,
-      case when o.event_date<v_report_date then 'Overdue' else 'Not Collected' end, o.amount::numeric
+      case when o.event_date<v_report_date then 'Overdue' else 'Not Collected' end, o.amount::numeric, o.category='Retention'
     from obligations o where o.amount>.005
   ),
   comparison_dated as (
     select r.*,(r.event_date<v_start and (
       (r.kind='invoice' and r.category in ('Not Issued','Not Approved'))
       or (r.kind in ('due','collection') and r.category='Overdue')
-      or (r.kind='due' and r.category='Retained')
+      or (r.kind='due' and r.is_retention)
     )) is true as is_opening,
-    (r.kind='due' and r.category='Retained' and r.event_date>v_end) is true as is_future_retention
+    (r.kind='due' and r.is_retention and r.event_date>v_end) is true as is_future_retention
     from comparison_unfiltered r
   ),
   comparison_rows as materialized (
@@ -301,7 +302,8 @@ begin
       'rows',coalesce((select jsonb_agg(to_jsonb(r) order by event_date nulls last,invoice_no,category)
         from (
           select id,invoice_no,po_no,order_id,event_date,category,rounded_amount as amount
-          from comparison_rows where kind=p_filters->>'comparisonKind' and category=p_filters->>'comparisonCategory'
+          from comparison_rows where kind=p_filters->>'comparisonKind' and (category=p_filters->>'comparisonCategory'
+            or (kind='due' and is_retention and p_filters->>'comparisonCategory'='Retained'))
             and (case
               when p_filters->>'comparisonOpening'='true' then is_opening
               when p_filters->>'comparisonFutureRetention'='true' then is_future_retention

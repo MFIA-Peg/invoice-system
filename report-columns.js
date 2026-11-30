@@ -1,7 +1,19 @@
 (function(global){
 'use strict';
 const hosts={invoices:'invoiceTable',collections:'collectionTable',pos:'poTable',projects:'projectTable',customers:'customerTable'},states=new Map(),collator=new Intl.Collator('en',{numeric:true,sensitivity:'base'});let observer,queued=false,menu,trigger;
+const storageKey='pe.reports.hiddenColumns.v1';
 const hiddenColumns=new Map();
+try{
+ const saved=JSON.parse(global.localStorage.getItem(storageKey)||'{}');
+ for(const id of Object.values(hosts)){
+  if(Array.isArray(saved?.[id]))hiddenColumns.set(id,new Set(saved[id].filter(name=>typeof name==='string')));
+ }
+}catch{/* Keep report controls available when storage is unavailable. */}
+function saveVisibility(){
+ try{
+  global.localStorage.setItem(storageKey,JSON.stringify(Object.fromEntries([...hiddenColumns].map(([id,names])=>[id,[...names]]))));
+ }catch{/* Preserve the selection for the current page. */}
+}
 const text=c=>(c?.textContent||'').trim(),number=s=>{const n=String(s).replace(/[^\d.\-]/g,'');return n!==''&&Number.isFinite(Number(n))?Number(n):null;};
 function type(h,cells){if(/date/i.test(h))return 'date';if(/code|no\.?$|invoice$|project$|company|customer|department|status|bucket/i.test(h))return 'text';return /%|days|count|amount|value|vat|total|paid|collected|invoiced|outstanding|balance|retention|advance|utilization|projects|pos|invoices/i.test(h)?'number':'text';}
 function value(cell,kind){const s=text(cell);if(kind==='number')return number(s);if(kind==='date'){const iso=s.match(/^(\d{4}-\d{2}-\d{2})/);if(iso)return iso[1];const us=s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);return us?us[3]+'-'+us[1]+'-'+us[2]:null;}return s.toLocaleLowerCase();}
@@ -27,6 +39,7 @@ menu.querySelector('[data-column-clear]').onclick=()=>{s.filters.delete(index);i
 const submit=()=>{if(!['empty','notempty'].includes(op.value)&&(!a.value||op.value==='between'&&(!end.value||(kind==='number'?Number(a.value)>Number(end.value):a.value>end.value)))){menu.querySelector('.column-error').textContent='Enter a valid value or range.';return;}s.filters.set(index,{op:op.value,a:a.value,b:end.value});close();refresh();b.focus();};menu.querySelector('[data-column-apply]').onclick=submit;menu.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit();}if(e.key==='Escape'){e.preventDefault();close();b.focus();}};
 document.body.append(menu);const r=b.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(innerWidth-288,r.right-280))+'px';menu.style.top=Math.max(8,Math.min(innerHeight-menu.offsetHeight-8,r.bottom+4))+'px';a.focus();}
 function applyVisibility(host,table,headers){
+ table.classList.add('report-responsive-columns');
  const hidden=hiddenColumns.get(host.id);
  const isHidden=index=>index>0&&hidden?.has(text(headers[index]));
  for(const row of table.rows){
@@ -85,6 +98,7 @@ function chooseVisibility(){
  save.textContent='Apply';
  save.onclick=()=>{
   hiddenColumns.set(host.id,new Set(inputs.filter(({input})=>!input.checked).map(({name})=>name)));
+  saveVisibility();
   dialog.close();
   refresh();
  };

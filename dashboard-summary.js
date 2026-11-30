@@ -22,8 +22,8 @@ function renderCards(snapshot,filters){
    {month:'opening',label:'Opening Retention',filter:{opening:true}},
    {month:'future_retention',label:'Future Retention',filter:{futureRetention:true}}
   ].map(({month,label,filter})=>{
-   const row=series.find(item=>item.kind==='due'&&item.month===month&&item.label==='Retained');
-   return row?link(filters,'Due Status Comparison','<span class="label"><span class="status-key" style="--series-color:'+statusColors.Retained+'"></span>'+label+'</span><span class="value">'+esc(money(row.amount))+'</span>',{statusCategory:'Retained',...filter},'kpi trial-card comparison-kpi'):'';
+   const amount=series.filter(item=>item.kind==='due'&&item.month===month&&(item.label.startsWith('Retention ')||item.label==='Retained')).reduce((sum,item)=>sum+Math.round(Number(item.amount)*100),0);
+   return amount?link(filters,'Due Status Comparison','<span class="label"><span class="status-key" style="--series-color:'+statusColors.Retained+'"></span>'+label+'</span><span class="value">'+esc(money(amount/100))+'</span>',{statusCategory:'Retained',...filter},'kpi trial-card comparison-kpi'):'';
   }).join(''):'';
   return '<section class="comparison-kpi-family"><h3>'+esc(family.name)+' status</h3><div class="comparison-kpi-cards">' +cards+retentionCards+'</div></section>';
  }).join('');
@@ -37,11 +37,11 @@ function renderAlerts(s,f){
 const chartNumber=new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:2});
 const chartMonth=new Intl.DateTimeFormat('en',{month:'short',timeZone:'UTC'});
 const statusColors={'Not Issued':'#64748b','Not Approved':'#b45309','Approved':'#2563eb',
- 'Not Due':'#4f46e5','Due':'#b45309','Overdue':'#be123c','Retained':'#7c3aed',
+ 'Not Due':'#4f46e5','Due':'#b45309','Overdue':'#be123c','Retained':'#7c3aed','Retention Not Due':'#7c3aed','Retention Due':'#a16207','Retention Overdue':'#9f1239',
  'Collected':'#0f766e','Not Collected':'#64748b'};
 const comparisonFamilies=[
  {kind:'invoice',name:'Invoice',labels:['Not Issued','Not Approved','Approved']},
- {kind:'due',name:'Due',labels:['Not Due','Due','Overdue','Retained']},
+ {kind:'due',name:'Due',labels:['Not Due','Due','Overdue','Retention Not Due','Retention Due','Retention Overdue']},
  {kind:'collection',name:'Collection',labels:['Collected','Not Collected','Overdue']}
 ];
 function comparisonTotals(series,kind){
