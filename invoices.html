@@ -37,7 +37,7 @@ button,.btn{border:0;border-radius:8px;padding:9px 13px;background:var(--blue);c
 :where(button,input,select,textarea){font-size:15px}
 }
 </style>
-<script src="annual-analytics.js?v=20261130retention-date1"></script>
+<script src="annual-analytics.js?v=20261130verification1"></script>
 <script src="advance-payments.js?v=20261124seven1"></script>
 
 <link rel="stylesheet" href="workspace-layout.css?v=20261117b">
@@ -45,7 +45,7 @@ button,.btn{border:0;border-radius:8px;padding:9px 13px;background:var(--blue);c
 <link rel="stylesheet" href="compact-layout.css?v=20261118c">
 <script src="searchable-selects.js?v=20261118b" defer></script>
 <script src="retention-calculation.js?v=20261130retention2"></script>
-<script src="invoice-workflow.js?v=20261130workflow1"></script>
+<script src="invoice-workflow.js?v=20261130verification1"></script>
 
 <style>
 #tableWrap table{table-layout:fixed;width:max-content;min-width:0}
@@ -146,7 +146,7 @@ button,.btn{border:0;border-radius:8px;padding:9px 13px;background:var(--blue);c
    <div class="field"><label>Invoice Number</label><input id="e_invoice_no" class="readonly" readonly></div>
    <div class="field"><label>Purchase Order</label><input id="e_po_no" class="readonly" readonly></div>
    <div class="field"><label>Project</label><input id="e_project_name" class="readonly" readonly></div>
-   <div class="field"><label>Invoice Status</label><select id="e_status"><option>Draft</option><option>Waiting For Approval</option><option>Approved</option><option>Completed</option><option>Bad Debit</option><option>Canceled</option></select></div>
+   <div class="field"><label>Invoice Status</label><select id="e_status"><option>Draft</option><option>Sent to Verification</option><option>Waiting For Approval</option><option>Approved</option><option>Completed</option><option>Bad Debit</option><option>Canceled</option></select></div>
    <div class="field"><label>Invoice Amount (SAR)</label><input id="e_invoice_amount" type="number" min="0" step="0.01" required></div>
    <div class="field"><label>Paid Amount (SAR)</label><input id="e_paid_amount" type="number" min="0" step="0.01" required></div>
    <div class="field"><label>Start Date</label><input id="e_start_date" type="date"></div>

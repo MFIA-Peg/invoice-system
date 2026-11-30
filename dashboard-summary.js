@@ -38,11 +38,11 @@ function renderAlerts(s,f){
 }
 const chartNumber=new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:2});
 const chartMonth=new Intl.DateTimeFormat('en',{month:'short',timeZone:'UTC'});
-const statusColors={'Not Issued':'#64748b','Not Approved':'#b45309','Approved':'#2563eb',
+const statusColors={'Not Issued':'#64748b','Sent to Verification':'#7c3aed','Not Approved':'#b45309','Approved':'#2563eb',
  'Not Due':'#4f46e5','Due':'#b45309','Overdue':'#be123c','Retained':'#7c3aed','Retention Not Due':'#7c3aed','Retention Due':'#a16207','Retention Overdue':'#9f1239',
  'Collected':'#0f766e','Not Collected':'#64748b'};
 const comparisonFamilies=[
- {kind:'invoice',name:'Invoice',labels:['Not Issued','Not Approved','Approved']},
+ {kind:'invoice',name:'Invoice',labels:['Not Issued','Sent to Verification','Not Approved','Approved']},
  {kind:'due',name:'Due',labels:['Not Due','Due','Overdue','Retention Not Due','Retention Due','Retention Overdue']},
  {kind:'collection',name:'Collection',labels:['Collected','Not Collected','Overdue']}
 ];

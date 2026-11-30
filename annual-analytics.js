@@ -41,6 +41,7 @@
     const status=String(invoice.status||'').trim().toLowerCase();
     if (/^(cancelled|canceled|void)$/.test(status)) return 'cancelled';
     if (status==='draft') return 'draft';
+    if (status==='sent to verification') return 'verification';
     if (/^(?:[12]-)?(?:submitted|pending|pending approval|awaiting approval|waiting approval|waiting for approval)$/.test(status)) return 'waiting';
     return 'issued';
   }

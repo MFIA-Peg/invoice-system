@@ -182,7 +182,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,Segoe UI,Arial,sa
 :where(button,input,select,textarea){font-size:15px}
 }
 </style>
-<script src="annual-analytics.js?v=20261130drill-overdue1"></script>
+<script src="annual-analytics.js?v=20261130verification1"></script>
 <script src="advance-payments.js?v=20261124seven1"></script>
 
 <link rel="stylesheet" href="workspace-layout.css?v=20261117b">
@@ -196,7 +196,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,Segoe UI,Arial,sa
 <script src="searchable-selects.js?v=20261118b" defer></script>
 <link rel="stylesheet" href="customer-table.css?v=20261118b">
 <script src="retention-calculation.js?v=20261130retention2"></script>
-<script src="invoice-workflow.js?v=20261130workflow1"></script>
+<script src="invoice-workflow.js?v=20261130verification1"></script>
 <link rel="stylesheet" href="unified-ui.css?v=20261123g">
 <script src="access-control.js?v=20261123c"></script>
 <script src="unified-ui.js?v=20261124headers1" defer></script>
@@ -1261,7 +1261,7 @@ function enableInvoiceEdit(){
   destination.add(new Option(originalInvoiceOrder.po_no, String(originalInvoiceOrder.id)));
   loadInvoiceDestinationOrders(destination, currentInvoiceId);
   enableExplicitAdvanceFields();
-  if(!['Draft','Waiting For Approval'].includes(originalInvoiceStage)||originalInvoiceApproved||originalInvoicePaid||originalInvoiceAdvance){
+  if(!['Draft','Sent to Verification','Waiting For Approval'].includes(originalInvoiceStage)||originalInvoiceApproved||originalInvoicePaid||originalInvoiceAdvance){
     document.getElementById('inv_invoice_type').disabled=true;
   }
   if(invoiceAdvanceRecord.invoice_type==='advance_payment'){
@@ -1317,7 +1317,7 @@ async function persistInvoiceChanges(number){
   const identityChanged = moved || number !== originalInvoiceNumber;
   const invoiceType = document.getElementById('inv_invoice_type').value==='advance_payment'?'advance_payment':'standard';
   const isAdvance = invoiceType==='advance_payment';
-  const isDraft = document.getElementById('inv_status').value==='Draft';
+  const isDraft = ['Draft','Sent to Verification'].includes(document.getElementById('inv_status').value);
   const source = document.getElementById('inv_advance_source');
   const deduction = document.getElementById('inv_advance_deduction');
   const sourceId = source.options.length ? source.value : String(invoiceAdvanceRecord.advance_invoice_id??'');
@@ -1335,7 +1335,7 @@ async function persistInvoiceChanges(number){
   let advanceAmortisation = moved ? 0 : originalInvoiceAdvance;
   if (isAdvance) advanceAmortisation=0;
   else if (explicitMode) advanceAmortisation=moved?0:explicitDeduction;
-  else if (!identityChanged && invoiceFormStatus(document.getElementById('inv_status').value)!=='Draft') {
+  else if (!identityChanged && !isDraft) {
     try {
       const availability = await getAdvanceAvailability(po, currentInvoiceId);
       advanceAmortisation = calculateAdvanceAmortisation(amount, po, availability.available);
@@ -1514,7 +1514,7 @@ async function rfcCCMt9jxJsDqTBXGeaCrr616tdvW3emh(poNo, poValue, advancePct){
  if(invs?.some(invoice=>invoice.invoice_type==='advance_payment'))return;
  let remaining=Math.max(0,Number(poValue||0)*Number(advancePct||0)/100);
  for(const inv of (invs||[])){
-   if(invoiceFormStatus(inv.status)==='Draft')continue;
+   if(['Draft','Sent to Verification'].includes(invoiceFormStatus(inv.status)))continue;
    const desired=Math.max(0,Number(inv.invoice_amount||0)*Number(advancePct||0)/100);
    const amort=Number(Math.min(desired,remaining).toFixed(2));
    const {error:updateError}=await supabaseClient.from('invoices').update({advance_amortisation:amort}).eq('id',inv.id);
@@ -1636,7 +1636,7 @@ async function addInvoice(poNo,projectId){
  currentInvoiceId=null;currentInvoicePoNo=po.po_no||null;currentProjectId=po.project_id||null;currentInvoiceVat=po.vat===true;window.currentPOForInvoice=po;window.currentAdvanceAvailable=0;
  document.getElementById('invoiceModalContent').innerHTML=`<h2>Add Invoice</h2>
  <section class="form-section"><h3>1. General Identification Data</h3><div class="invoice-fields">
- <div class="invoice-field"><label for="new_inv_type">Invoice Type</label><select id="new_inv_type">${PEInvoiceWorkflow.types.map(([key,label])=>`<option value="${key}" ${key==='draft'?'selected':''}>${label}</option>`).join('')}</select></div><div class="invoice-field"><label>Invoice Number *</label><input id="new_inv_invoice_no"></div><div class="invoice-field"><label>Approval / Workflow Status</label><select id="new_inv_status">${PEInvoiceWorkflow.stages.map(stage=>`<option>${stage}</option>`).join('')}</select></div>
+ <div class="invoice-field"><label for="new_inv_type">Invoice Type</label><select id="new_inv_type">${PEInvoiceWorkflow.types.map(([key,label])=>`<option value="${key}" ${key==='draft'?'selected':''}>${label}</option>`).join('')}</select></div><div class="invoice-field"><label for="new_inv_invoice_no">Invoice Number</label><input id="new_inv_invoice_no"><small>Leave blank to generate a number for a draft.</small></div><div class="invoice-field"><label>Approval / Workflow Status</label><select id="new_inv_status">${PEInvoiceWorkflow.stages.map(stage=>`<option>${stage}</option>`).join('')}</select></div>
  <div class="invoice-field"><label>Invoice Date</label><input id="new_inv_start_date" type="date" value="${localToday()}"></div><div class="invoice-field"><label>Approval Date</label><input id="new_inv_approval_date" type="date" value="" oninput="updateNewInvoiceTotals()" onchange="updateNewInvoiceTotals()"></div>
  <div class="invoice-field"><label>Payment Terms (Days)</label><input id="new_inv_terms" type="number" min="0" value="60" oninput="updateNewInvoiceTotals()"></div><div class="invoice-field"><label>Due Date</label><input id="new_inv_due_date" readonly></div>
  <div class="invoice-field"><label>Completed Date</label><input id="new_inv_completed_date" type="date"></div><div class="invoice-field"><label>Description</label><textarea id="new_inv_description"></textarea></div>
@@ -1672,17 +1672,17 @@ function updateNewInvoiceTotals(){
 }
 async function saveNewInvoice(){
  if(!currentInvoicePoNo||!currentProjectId){alert('Select a purchase order in this form.');return;}try{await PEAccess.require(supabaseClient,'invoices','add',window.currentPOForInvoice?.department);}catch(error){alert(error.message);return;}
- const invoiceNo=document.getElementById('new_inv_invoice_no').value.trim(),amount=Number(document.getElementById('new_inv_amount').value||0),paid=Number(document.getElementById('new_inv_paid').value||0),terms=Number(document.getElementById('new_inv_terms').value||0),po=window.currentPOForInvoice||{};if(!invoiceNo||amount<=0||paid<0){alert('Enter invoice number and valid amounts.');return;}
+ const invoiceNo=document.getElementById('new_inv_invoice_no').value.trim(),amount=Number(document.getElementById('new_inv_amount').value||0),paid=Number(document.getElementById('new_inv_paid').value||0),terms=Number(document.getElementById('new_inv_terms').value||0),po=window.currentPOForInvoice||{};const status=document.getElementById('new_inv_status').value,preVerification=['Draft','Sent to Verification'].includes(status);if((!invoiceNo&&status!=='Draft')||amount<=0||paid<0){alert('Enter invoice number and valid amounts.');return;}
  const {data:pr,error:pe}=await supabaseClient.from('projects').select('project_name').eq('id',currentProjectId).single();if(pe){alert(pe.message);return;}
- const invoiceType=document.getElementById('new_inv_type').value==='advance_payment'?'advance_payment':'standard',status=document.getElementById('new_inv_status').value;
+ const invoiceType=document.getElementById('new_inv_type').value==='advance_payment'?'advance_payment':'standard';
  const isAdvance=invoiceType==='advance_payment';
  let advanceAmortisation=0;
- if(!isAdvance&&status!=='Draft'){
+ if(!isAdvance&&!preVerification){
   try{const availability=await getAdvanceAvailability(po);advanceAmortisation=calculateAdvanceAmortisation(amount,po,availability.available);}
   catch(e){alert('Could not calculate remaining advance: '+e.message);return;}
  }
- const {amount:rb,vat:rv}=PERetention.calculate(amount,isAdvance||status==='Draft'?null:po);
- const payload={invoice_no:invoiceNo,invoice_type:invoiceType,status,po_no:currentInvoicePoNo,project_id:currentProjectId,project_name:pr.project_name,invoice_amount:amount,paid_amount:isAdvance?0:paid,advance_amortisation:advanceAmortisation,start_date:document.getElementById('new_inv_start_date').value||null,approval_date:status==='Draft'?null:document.getElementById('new_inv_approval_date').value||null,completed_date:document.getElementById('new_inv_completed_date').value||null,payment_terms:terms,description:document.getElementById('new_inv_description').value.trim(),erp:false,retention_amount:rb,retention_vat:rv,retention_due_date:status==='Draft'?null:(document.getElementById('new_inv_retention_due').value||null)};
+ const {amount:rb,vat:rv}=PERetention.calculate(amount,isAdvance||preVerification?null:po);
+ const payload={invoice_no:invoiceNo||null,invoice_type:invoiceType,status,po_no:currentInvoicePoNo,project_id:currentProjectId,project_name:pr.project_name,invoice_amount:amount,paid_amount:isAdvance?0:paid,advance_amortisation:advanceAmortisation,start_date:document.getElementById('new_inv_start_date').value||null,approval_date:preVerification?null:document.getElementById('new_inv_approval_date').value||null,completed_date:document.getElementById('new_inv_completed_date').value||null,payment_terms:terms,description:document.getElementById('new_inv_description').value.trim(),erp:false,retention_amount:rb,retention_vat:rv,retention_due_date:preVerification?null:(document.getElementById('new_inv_retention_due').value||null)};
  const {data,error}=await supabaseClient.from('invoices').insert([payload]).select('id').single();if(error){alert('Save failed: '+error.message);return;}try{await rfcCCMt9jxJsDqTBXGeaCrr616tdvW3emh(po.po_no,po.po_value_ex_vat,Number(po.advance_payment_percentage||0));}catch(e){alert('Invoice saved, but advance schedule recalculation failed: '+e.message);return;}if(PEEntry.saved())return;closeInvoiceModal();await openInvoices(currentInvoicePoNo);
 }
 async function openInvoices(poNo){

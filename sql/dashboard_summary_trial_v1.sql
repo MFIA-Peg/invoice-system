@@ -55,6 +55,7 @@ begin
       coalesce(nullif(btrim(pr.project_name),''),nullif(btrim(p.project_name),''),nullif(btrim(i.project_name),''),'Unassigned') as project,
       case when lower(btrim(coalesce(i.status,''))) in ('canceled','cancelled','void') then 'cancelled'
         when lower(btrim(coalesce(i.status,'')))='draft' then 'draft'
+        when i.status='Sent to Verification' then 'verification'
         when i.status='Waiting For Approval' then 'waiting' else 'issued' end as workflow,
       (pg_catalog.floor(((coalesce((greatest(0,coalesce(i.invoice_amount,0))),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) as net,
       coalesce(p.vat,false) as taxable,
@@ -258,7 +259,7 @@ begin
   comparison_unfiltered as (
     select 'invoice' as kind, i.id, i.invoice_no, i.po_no, i.order_id,
       i.invoice_date as event_date,
-      case i.workflow when 'draft' then 'Not Issued' when 'waiting' then 'Not Approved' else 'Approved' end as category,
+      case i.workflow when 'draft' then 'Not Issued' when 'verification' then 'Sent to Verification' when 'waiting' then 'Not Approved' else 'Approved' end as category,
       i.billing_total::numeric as amount, false as is_retention
     from live i
     union all
@@ -277,7 +278,7 @@ begin
   ),
   comparison_dated as (
     select r.*,(r.event_date<v_start and (
-      (r.kind='invoice' and r.category in ('Not Issued','Not Approved'))
+      (r.kind='invoice' and r.category in ('Not Issued','Sent to Verification','Not Approved'))
       or (r.kind in ('due','collection') and r.category='Overdue')
       or (r.kind='due' and r.is_retention)
     )) is true as is_opening,
