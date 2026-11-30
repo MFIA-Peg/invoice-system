@@ -1635,16 +1635,6 @@ async function addInvoice(poNo,projectId){
  let po={},pr={};if(poNo&&projectId){const results=await Promise.all([supabaseClient.from('projects').select('*').eq('id',projectId).single(),supabaseClient.from('pos').select('*').eq('po_no',poNo).single()]);for(const r of results)if(r.error)throw r.error;pr=results[0].data;po=results[1].data;}
  currentInvoiceId=null;currentInvoicePoNo=po.po_no||null;currentProjectId=po.project_id||null;currentInvoiceVat=po.vat===true;window.currentPOForInvoice=po;window.currentAdvanceAvailable=0;
  document.getElementById('invoiceModalContent').innerHTML=`<h2>Add Invoice</h2>
- ${creating?`<aside class="po-entry-guide" aria-labelledby="po-entry-guide-title">
-  <h3 id="po-entry-guide-title">How to add a purchase order</h3>
-  <ol>
-   <li>Enter the purchase order number.</li>
-   <li>Select one customer.</li>
-   <li>Select a primary department and any additional departments for this purchase order.</li>
-   <li>Select one open project. The links are recorded when you save.</li>
-  </ol>
-  <p>A single available option is selected automatically. When several options are available, choose from the filtered list.</p>
- </aside>`:''}
  <section class="form-section"><h3>1. General Identification Data</h3><div class="invoice-fields">
  <div class="invoice-field"><label for="new_inv_type">Invoice Type</label><select id="new_inv_type">${PEInvoiceWorkflow.types.map(([key,label])=>`<option value="${key}" ${key==='draft'?'selected':''}>${label}</option>`).join('')}</select></div><div class="invoice-field"><label>Invoice Number *</label><input id="new_inv_invoice_no"></div><div class="invoice-field"><label>Approval / Workflow Status</label><select id="new_inv_status">${PEInvoiceWorkflow.stages.map(stage=>`<option>${stage}</option>`).join('')}</select></div>
  <div class="invoice-field"><label>Invoice Date</label><input id="new_inv_start_date" type="date" value="${localToday()}"></div><div class="invoice-field"><label>Approval Date</label><input id="new_inv_approval_date" type="date" value="" oninput="updateNewInvoiceTotals()" onchange="updateNewInvoiceTotals()"></div>
