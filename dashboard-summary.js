@@ -18,7 +18,14 @@ function renderCards(snapshot,filters){
    return '<a class="kpi trial-card comparison-kpi" href="'+esc(href)+'"><span class="label"><span class="status-key" style="--series-color:'+statusColors[label]+'"></span>'
     +esc(label)+'</span><span class="value">'+esc(value)+'</span></a>';
   }).join('');
-  return '<section class="comparison-kpi-family"><h3>'+esc(family.name)+' status</h3><div class="comparison-kpi-cards">'+cards+'</div></section>';
+  const retentionCards=family.kind==='due'?[
+   {month:'opening',label:'Opening Retention',filter:{opening:true}},
+   {month:'future_retention',label:'Future Retention',filter:{futureRetention:true}}
+  ].map(({month,label,filter})=>{
+   const row=series.find(item=>item.kind==='due'&&item.month===month&&item.label==='Retained');
+   return row?link(filters,'Due Status Comparison','<span class="label"><span class="status-key" style="--series-color:'+statusColors.Retained+'"></span>'+label+'</span><span class="value">'+esc(money(row.amount))+'</span>',{statusCategory:'Retained',...filter},'kpi trial-card comparison-kpi'):'';
+  }).join(''):'';
+  return '<section class="comparison-kpi-family"><h3>'+esc(family.name)+' status</h3><div class="comparison-kpi-cards">' +cards+retentionCards+'</div></section>';
  }).join('');
 }
 function renderAlerts(s,f){
@@ -92,20 +99,20 @@ function renderStatusCharts(snapshot,filters){
   const legend='<ul class="status-legend" aria-label="Status legend">'+labels.map(label=>
    '<li><span class="status-key" style="--series-color:'+color(label)+'"></span>'+esc(label)+'</li>').join('')+'</ul>';
   const axis='<div class="status-axis" aria-label="Value in SAR">'+[4,3,2,1,0].map((n,index)=>'<span style="--tick:'+index+'">'+chartNumber.format(n*axisStep/100)+'</span>').join('')+'</div>';
-  const spansYears=monthly&&new Set([...groups.keys()].filter(month=>month!=='undated'&&month!=='opening').map(month=>month.slice(0,4))).size>1;
+  const spansYears=monthly&&new Set([...groups.keys()].filter(month=>month!=='undated'&&month!=='opening'&&month!=='future_retention').map(month=>month.slice(0,4))).size>1;
   const groupsHtml=[...groups.entries()].map(([month,amounts],index)=>{
-   const start=month&&month!=='undated'&&month!=='opening'?new Date(month+'-01T00:00:00Z'):null;
+   const start=month&&month!=='undated'&&month!=='opening'&&month!=='future_retention'?new Date(month+'-01T00:00:00Z'):null;
    const monthEnd=start?new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,0)).toISOString().slice(0,10):'';
    const bars=labels.map(label=>{
     if(!amounts.has(label))return '<span class="status-empty-slot" aria-hidden="true"></span>';
     const cents=amounts.get(label),height=Math.max(0,Math.min(100,25*cents/axisStep));
-    const href=C.reportUrl(filters,metric,{statusCategory:label,bucketFrom:start?month+'-01':'',bucketTo:monthEnd,undated:month==='undated',opening:month==='opening'});
-    const detail=(month==='opening'?'Opening Balance · ':month?month+' · ':'')+label+' · '+money(cents/100);
+    const href=C.reportUrl(filters,metric,{statusCategory:label,bucketFrom:start?month+'-01':'',bucketTo:monthEnd,undated:month==='undated',opening:month==='opening',futureRetention:month==='future_retention'});
+    const detail=(month==='opening'?'Opening Balance · ':month==='future_retention'?'Future Retention · ':month?month+' · ':'')+label+' · '+money(cents/100);
     return '<a class="status-column" href="'+esc(href)+'" title="'+esc(detail)+'" aria-label="'+esc(detail)+'">'
      +'<span class="status-bar" style="--bar-height:'+height+'%;--series-color:'+color(label)+'"></span></a>';
    }).join('');
    return '<div class="status-group"><div class="status-bars">'+bars+'</div>'
-    +(start?'<span class="status-month" title="'+esc(month)+'">'+esc(chartMonth.format(start)+(spansYears&&(index===0||start.getUTCMonth()===0)?' '+month.slice(2,4):''))+'</span>':month==='opening'?'<span class="status-month" title="Opening Balance">Opening</span>':month==='undated'?'<span class="status-month">Undated</span>':'')+'</div>';
+    +(start?'<span class="status-month" title="'+esc(month)+'">'+esc(chartMonth.format(start)+(spansYears&&(index===0||start.getUTCMonth()===0)?' '+month.slice(2,4):''))+'</span>':month==='opening'?'<span class="status-month" title="Opening Balance">Opening</span>':month==='future_retention'?'<span class="status-month" title="Future Retention">Future</span>':month==='undated'?'<span class="status-month">Undated</span>':'')+'</div>';
   }).join('');
   panel.innerHTML=legend+'<div class="status-chart-body">'+axis+'<div class="status-groups" style="--group-count:'+groups.size+'">'
    +groupsHtml+'</div></div><p class="status-chart-value">SAR · Select a column for details</p>';

@@ -276,33 +276,37 @@ begin
     select r.*,(r.event_date<v_start and (
       (r.kind='invoice' and r.category in ('Not Issued','Not Approved'))
       or (r.kind in ('due','collection') and r.category='Overdue')
-    )) is true as is_opening
+      or (r.kind='due' and r.category='Retained')
+    )) is true as is_opening,
+    (r.kind='due' and r.category='Retained' and r.event_date>v_end) is true as is_future_retention
     from comparison_unfiltered r
   ),
   comparison_rows as materialized (
     select r.*,round(r.amount,2) as rounded_amount
     from comparison_dated r
-    where (r.is_opening and (v_end is null or v_start<=v_end))
+    where r.is_future_retention
+      or (r.is_opening and (v_end is null or v_start<=v_end))
       or (r.event_date is not null and (v_start is null or r.event_date>=v_start) and (v_end is null or r.event_date<=v_end))
       or (r.event_date is null and v_from is null and v_to is null)
   ),
   comparison_sums as (
-    select case when is_opening then 'opening' else coalesce(to_char(event_date,'YYYY-MM'),'undated') end as month,kind,category as label,
+    select case when is_opening then 'opening' when is_future_retention then 'future_retention' else coalesce(to_char(event_date,'YYYY-MM'),'undated') end as month,kind,category as label,
       sum(rounded_amount) as amount
     from comparison_rows group by 1,2,3
   ),
   comparison_data as (
     select jsonb_build_object(
-      'series',coalesce((select jsonb_agg(to_jsonb(s) order by case month when 'opening' then 0 when 'undated' then 2 else 1 end,month,kind,label) from comparison_sums s),'[]'::jsonb),
+      'series',coalesce((select jsonb_agg(to_jsonb(s) order by case month when 'opening' then 0 when 'undated' then 2 when 'future_retention' then 3 else 1 end,month,kind,label) from comparison_sums s),'[]'::jsonb),
       'rows',coalesce((select jsonb_agg(to_jsonb(r) order by event_date nulls last,invoice_no,category)
         from (
           select id,invoice_no,po_no,order_id,event_date,category,rounded_amount as amount
           from comparison_rows where kind=p_filters->>'comparisonKind' and category=p_filters->>'comparisonCategory'
             and (case
               when p_filters->>'comparisonOpening'='true' then is_opening
+              when p_filters->>'comparisonFutureRetention'='true' then is_future_retention
               when p_filters->>'comparisonUndated'='true' then event_date is null
               when nullif(p_filters->>'comparisonFrom','') is not null or nullif(p_filters->>'comparisonTo','') is not null then
-                not is_opening
+                not is_opening and not is_future_retention
                 and (nullif(p_filters->>'comparisonFrom','') is null or event_date>=nullif(p_filters->>'comparisonFrom','')::date)
                 and (nullif(p_filters->>'comparisonTo','') is null or event_date<=nullif(p_filters->>'comparisonTo','')::date)
               else true end)
