@@ -1,10 +1,18 @@
 <!DOCTYPE html>
 <html lang="en"><head>
-<style>html{font-size:18px}.comparison-kpis{display:grid;gap:12px}
-.comparison-kpi-family h3{margin:0 0 5px;font-size:13px;color:#233753}
-.comparison-kpi-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}
-.comparison-kpi .label{display:flex;align-items:center;gap:6px}
-.comparison-kpi .value{font-size:clamp(14px,1.4vw,20px)}
+<style>html{font-size:18px}#dashboardSummaryPanel{padding:15px 18px}
+#dashboardSummaryPanel>h2{margin:0 0 9px;font-size:17px}
+.comparison-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start}
+.comparison-kpi-family{min-width:0;background:#f8fafc;border:1px solid #dce5f0;border-radius:9px;padding:7px 10px}
+.comparison-kpi-family h3{margin:0 0 4px;font-size:12px;color:#233753}
+.comparison-kpi-cards{display:grid;gap:0}
+#dashboardSummaryPanel .comparison-kpi{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:8px;min-height:27px;padding:4px 2px;border:0;border-radius:4px;background:transparent}
+#dashboardSummaryPanel .comparison-kpi+.comparison-kpi{border-top:1px solid #e2e8f0}
+#dashboardSummaryPanel .comparison-kpi:hover{background:#eaf2ff}
+#dashboardSummaryPanel .comparison-kpi .label{display:flex;align-items:center;gap:6px;margin:0;font-size:12px;line-height:1.2;color:#334155}
+#dashboardSummaryPanel .comparison-kpi .value{margin:0;font-size:14px;font-variant-numeric:tabular-nums;line-height:1.12;white-space:nowrap;text-align:right}
+#dashboardSummaryPanel #status{margin-top:5px}
+@media(max-width:850px){.comparison-kpis{grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr))}}
 .comparison-totals h2,.monthly-comparison h2{margin:0 0 13px;font-size:19px}
 .totals-ring-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .totals-ring-grid>section{min-width:0;padding:14px;border:1px solid #dce5f0;border-radius:12px}
