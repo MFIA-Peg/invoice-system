@@ -55,7 +55,7 @@ begin
       coalesce(nullif(btrim(pr.project_name),''),nullif(btrim(p.project_name),''),nullif(btrim(i.project_name),''),'Unassigned') as project,
       case when lower(btrim(coalesce(i.status,''))) in ('canceled','cancelled','void') then 'cancelled'
         when lower(btrim(coalesce(i.status,'')))='draft' then 'draft'
-        when public.canonical_invoice_status(i.status)='Waiting For Approval' then 'waiting' else 'issued' end as workflow,
+        when i.status='Waiting For Approval' then 'waiting' else 'issued' end as workflow,
       (pg_catalog.floor(((coalesce((greatest(0,coalesce(i.invoice_amount,0))),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100) as net,
       coalesce(p.vat,false) as taxable,
       greatest(0,coalesce(i.advance_amortisation,0)::double precision) as advance_ex_raw,
