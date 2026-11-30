@@ -31,9 +31,32 @@ function iconify(element){
  element.title=text;element.setAttribute('aria-label',text);element.classList.add('pe-icon-action');element.innerHTML=icon(key);
 }
 let observer;
+function alignTable(table){
+ const headers=Array.from(table.tHead?.rows[0]?.cells||[]);
+ if(!headers.length)return;
+ const numeric=new Set();
+ for(const body of table.tBodies){
+  for(const row of body.rows){
+   if(row.cells.length!==headers.length)continue;
+   for(const cell of row.cells)if(cell.matches('.num,.pe-number'))numeric.add(cell.cellIndex);
+  }
+ }
+ headers.forEach((header,index)=>{
+  const label=header.textContent.trim();
+  const centered=/^(?:(?:invoice|payment|due|retention due|po|project|account|user) )?status$|^actions?$/i.test(label);
+  const align=numeric.has(index)?'number':centered?'center':'';
+  if(align)header.dataset.cellAlign=align;
+  else delete header.dataset.cellAlign;
+  if(!centered)return;
+  for(const body of table.tBodies)for(const row of body.rows){
+   if(row.cells.length===headers.length)row.cells[index].dataset.cellAlign='center';
+  }
+ });
+}
 function enhance(){
  observer?.disconnect();
  try{
+ document.querySelectorAll('table').forEach(alignTable);
  const tables=document.querySelectorAll('#tableWrap>table,.cm-scroll>table,.tablewrap>table,.table-wrap>table,#reportContent table,.pe-drill table');
  tables.forEach(table=>{
   if(table.closest('[data-fast-register]'))return;

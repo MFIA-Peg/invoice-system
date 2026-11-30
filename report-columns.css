@@ -10,7 +10,8 @@
   overflow-wrap:anywhere;
  }
  .reports-page table.report-responsive-columns thead th{width:var(--report-column-width,auto)!important}
- .reports-page table.report-responsive-columns td.num{text-align:right!important;font-variant-numeric:tabular-nums}
+ .reports-page table.report-responsive-columns [data-cell-align="center"]{text-align:center!important}
+ .reports-page table.report-responsive-columns :is(td.num,[data-cell-align="number"]){text-align:right!important;font-variant-numeric:tabular-nums}
  .reports-page table.report-responsive-columns :is(a,button,.pill,.status,.pe-number){
   max-width:100%;min-width:0!important;white-space:normal!important;overflow-wrap:anywhere!important
  }
