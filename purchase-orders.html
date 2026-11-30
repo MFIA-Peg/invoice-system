@@ -35,11 +35,11 @@ button,.btn{border:0;border-radius:8px;padding:9px 13px;background:var(--blue);c
 :where(button,input,select,textarea){font-size:15px}
 }
 </style>
-<script src="annual-analytics.js?v=20261130retention-date1"></script>
+<script src="annual-analytics.js?v=20261130drill-overdue1"></script>
 <script src="advance-payments.js?v=20261124seven1"></script>
 
 <link rel="stylesheet" href="workspace-layout.css?v=20261117b">
-<script src="workspace-ui.js?v=20261125r56"></script>
+<script src="workspace-ui.js?v=20261130drill-overdue1"></script>
 <link rel="stylesheet" href="compact-layout.css?v=20261118c">
 <script src="searchable-selects.js?v=20261118b" defer></script>
 <link rel="stylesheet" href="register-table.css?v=20261118a">
@@ -183,7 +183,7 @@ function poInvoicePayment(x){
  const metric=PEAnnual.metrics(x,PEAnnual.orderFor(x)),total=metric.payableTotal,paid=metric.collected,retention=metric.retention,balance=metric.balance;
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  if(total>0&&paid>=total-.005&&retention<=.005)return 'Paid';
- if(balance>.005&&x.due_date&&String(x.due_date).slice(0,10)<today)return 'Overdue';
+ if(PEAnnual.receivableTotals([x],today).overdue>.005)return 'Overdue';
  if(paid>.005&&balance>.005)return 'Partially Paid';
  if(paid<=.005&&balance>.005)return 'Unpaid';
  if(balance<=.005&&retention>.005)return 'Retention Only';
@@ -202,9 +202,10 @@ function togglePODetail(poNo,button){
  $('tableWrap').querySelectorAll('[data-drill-po]').forEach(x=>{x.setAttribute('aria-expanded','false');x.textContent=x.dataset.drillPo+' ▾';});
  const po=allPO.find(x=>String(x.po_no)===String(poNo));if(!po)return;
  const inv=linkedPOInvoices(po);
- const invoiceRows=inv.length?`<div class="tablewrap"><table class="po-linked-invoices"><thead><tr><th>Invoice Number</th><th>Invoice Date</th><th>Due Date</th><th>Total Incl VAT</th><th>Collected</th><th>Open Balance</th><th>Invoice Status</th><th>Payment Status</th></tr></thead><tbody>${inv.map(x=>`<tr><td>${esc(x.invoice_no||'—')}</td><td>${esc(poInvoiceDate(x.invoice_date||x.start_date))}</td><td>${esc(poInvoiceDate(x.due_date))}</td><td class="num">${money(PEAnnual.metrics(x,po).total)}</td><td class="num">${money(x.paid_amount)}</td><td class="num">${money(PEAnnual.metrics(x,po).balance)}</td><td>${esc(x.status||'—')}</td><td>${esc(poInvoicePayment(x))}</td></tr>`).join('')}</tbody></table></div>`:'<div class="muted">No invoice records are currently linked to this purchase order.</div>';
+ const invoiceRows=inv.length?`<div class="tablewrap"><table class="po-linked-invoices"><thead><tr><th>Invoice Number</th><th>Invoice Date</th><th>Due Date</th><th>Total Incl VAT</th><th>Collected</th><th>Open Balance</th><th>Invoice Status</th><th>Payment Status</th></tr></thead><tbody>${inv.map(x=>`<tr><td>${esc(x.invoice_no||'—')}</td><td>${esc(poInvoiceDate(x.invoice_date||x.start_date))}</td><td>${esc(poInvoiceDate(PEAnnual.due(x)))}</td><td class="num">${money(PEAnnual.metrics(x,po).total)}</td><td class="num">${money(PEAnnual.metrics(x,po).collected)}</td><td class="num">${money(PEAnnual.metrics(x,po).balance)}</td><td>${esc(x.status||'—')}</td><td>${esc(poInvoicePayment(x))}</td></tr>`).join('')}</tbody></table></div>`:'<div class="muted">No invoice records are currently linked to this purchase order.</div>';
+ const amounts=PEAnnual.receivableTotals(inv);
  const tr=document.createElement('tr');tr.className='po-detail-row';tr.dataset.poDetail=poNo;
- tr.innerHTML=`<td colspan="15"><div class="po-invoices"><h3>Linked invoices (${inv.length})</h3>${invoiceRows}</div></td>`;
+ tr.innerHTML=`<td colspan="15"><div class="po-invoices"><h3>Linked invoices (${inv.length})</h3><p class="muted">Open invoice balance ${money(amounts.balance)} · Overdue ${money(amounts.overdue)} · Retention ${money(amounts.retention)} · Overdue retention ${money(amounts.retentionOverdue)}</p>${invoiceRows}</div></td>`;
  const main=$('tableWrap').querySelector(`[data-po-row="${CSS.escape(String(poNo))}"]`);
  if(main){main.after(tr);button.setAttribute('aria-expanded','true');button.textContent=String(poNo)+' ▴';
 }

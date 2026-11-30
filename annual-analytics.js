@@ -76,6 +76,21 @@
   }
   function unique(rows) {const seen=new Set();return rows.filter(row=>row.id==null||!seen.has(String(row.id))&&seen.add(String(row.id)));}
   const retentionDue=i=>{if(i.retention_due_date)return date(i.retention_due_date);const p=orderFor(i);if(!p?.retention_applicable||p.retention_period_days==null||!i.approval_date)return '';const d=new Date(date(i.approval_date)+'T12:00:00Z');if(!Number.isFinite(d.getTime()))return '';d.setUTCDate(d.getUTCDate()+number(p.retention_period_days));return d.toISOString().slice(0,10);};
+  function receivableTotals(invoices,asOf=today) {
+    const totals={collected:0,balance:0,overdue:0,notDue:0,retention:0,retentionOverdue:0};
+    for(const invoice of unique(invoices)){
+      const approved=date(invoice.approval_date);
+      if(!isIssued(invoice)||isBadDebt(invoice)||!approved||approved>asOf)continue;
+      const metric=metrics(invoice),dueDate=due(invoice),heldDue=retentionDue(invoice);
+      totals.collected+=metric.collected;
+      totals.balance+=metric.balance;
+      totals.retention+=metric.retention;
+      if(dueDate&&dueDate<asOf)totals.overdue+=metric.balance;
+      else totals.notDue+=metric.balance;
+      if(heldDue&&heldDue<asOf)totals.retentionOverdue+=metric.retention;
+    }
+    return Object.fromEntries(Object.entries(totals).map(([key,value])=>[key,round(value)]));
+  }
   function snapshot(scope = {}) {
     refreshClock();
     const orderMap=new Map(data.orders.map(p=>[String(p.po_no),p])),projectMap=new Map(data.projects.map(p=>[String(p.id),p]));
@@ -221,7 +236,7 @@
     global.PEKPIFilter?.bind(host,s,scope);
     return s;
   }
-  global.PEAnnual = {load, render, chart, snapshot, get year(){return year;}, inYear, due, retentionDue, metrics,billingMetrics,workflow,isIssued,isBadDebt,isRetainedInvoice,orderGross,orderFor,round,records: () => data};
+  global.PEAnnual = {load, render, chart, snapshot, get year(){return year;}, inYear, due, retentionDue, receivableTotals, metrics,billingMetrics,workflow,isIssued,isBadDebt,isRetainedInvoice,orderGross,orderFor,round,records: () => data};
 })(window);
 
 (function(global){

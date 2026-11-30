@@ -126,6 +126,12 @@
   function openCustomer(name){
     drillState={company:name,project:null,order:null};renderDrill();drillHost().scrollIntoView({behavior:'smooth',block:'start'});
   }
+  function drillTotals(host,rows){
+    const totals=PEAnnual.receivableTotals(rows),section=document.createElement('p');
+    section.className='muted';section.dataset.drillTotals='true';
+    section.textContent='Open invoice balance '+money(totals.balance)+' · Overdue '+money(totals.overdue)+' · Retention '+money(totals.retention)+' · Overdue retention '+money(totals.retentionOverdue);
+    host.append(section);
+  }
   function renderDrill(){
     const host=drillHost(),d=PEAnnual.records();host.replaceChildren();
     const nav=document.createElement('div');nav.className='pe-breadcrumb';
@@ -141,18 +147,22 @@
     host.append(nav);
     const title=document.createElement('h2');title.textContent=drillState.order?'Invoices · '+drillState.order.po_no:drillState.project?'Purchase Orders · '+drillState.project.project_name:'Projects · '+drillState.company;host.append(title);
     const manager=typeof cmManager==='function'&&cmManager();
+    const matchesOrder=po=>text(po?.company)===text(drillState.company)&&(!drillState.project||text(po.project_id)===text(drillState.project.id))&&(!drillState.order||text(po.id)===text(drillState.order.id));
+    const customerOrders=d.orders.filter(matchesOrder);
+    const invoiceRows=d.invoices.filter(invoice=>matchesOrder(PEAnnual.orderFor(invoice)));
+    drillTotals(host,invoiceRows);
     if(!drillState.project){
       const customer=typeof cmState!=='undefined'?cmState.customers.find(c=>c.name===drillState.company):null;
       if(manager&&customer){host.append(button('Edit Customer',()=>cmOpenRename(customer.id)),button('Departments',()=>cmOpenLinks(customer.id)));}
       if(manager&&!closedView)host.append(button('Add Project',()=>addProjectForCompany(drillState.company)));
-      const rows=d.projects.filter(p=>p.company===drillState.company&&(matches('project',p)||(closedView&&d.invoices.some(i=>text(i.project_id)===text(p.id)&&invoiceClosed(i)))));
+      const rows=d.projects.filter(p=>(p.company===drillState.company||customerOrders.some(po=>text(po.project_id)===text(p.id)))&&(matches('project',p)||(closedView&&d.invoices.some(i=>text(i.project_id)===text(p.id)&&invoiceClosed(i)))));
       table(host,['Project','Department','Status','Actions'],rows.map(p=>({record:p,cells:[p.project_name,p.department||'—',p.status||'—']})),(td,p)=>{
         td.append(button('Open Purchase Orders',()=>{drillState.project=p;renderDrill();}));
         if(manager){td.append(button('Edit',()=>editProject(p.id),true));td.append(button('Delete',()=>deleteProject(p.id),true));}
       });
     }else if(!drillState.order){
       const p=drillState.project;if(manager){host.append(button('Edit Project',()=>editProject(p.id)));if(!closedView)host.append(button('Add Purchase Order',()=>directAddPO(p.id,p.project_name)));}
-      const rows=d.orders.filter(po=>text(po.project_id)===text(p.id)&&(matches('order',po)||(closedView&&d.invoices.some(i=>text(i.po_no)===text(po.po_no)&&invoiceClosed(i)))));
+      const rows=customerOrders.filter(po=>matches('order',po)||(closedView&&d.invoices.some(i=>text(i.po_no)===text(po.po_no)&&invoiceClosed(i))));
       table(host,['PO Number','PO Value','Status','Actions'],rows.map(po=>({record:po,cells:[po.po_no,money(PEAnnual.orderGross(po)),po.status||'Open']})),(td,po)=>{
         td.append(button('Open Invoices',()=>{drillState.order=po;renderDrill();}));
         if(manager)td.append(button('Edit',()=>editPO(po.id),true));
@@ -161,8 +171,8 @@
     }else{
       const po=drillState.order;
       if(manager&&!closedView)host.append(button('Add Invoice',()=>addInvoice(po.po_no,po.project_id)));
-      const rows=d.invoices.filter(i=>(text(i.pos_id)===text(po.id)||text(i.po_no)===text(po.po_no))&&matches('invoice',i));
-      table(host,['Invoice','Status','Total Incl. VAT','Paid','Retention Balance','Actions'],rows.map(i=>{const m=PEAnnual.metrics(i,po);return{record:i,cells:[i.invoice_no,i.status||'—',money(m.total),money(i.paid_amount),money(m.retention)]};}),(td,i)=>{
+      const rows=invoiceRows.filter(i=>matches('invoice',i));
+      table(host,['Invoice','Status','Total Incl. VAT','Paid','Retention Balance','Actions'],rows.map(i=>{const m=PEAnnual.metrics(i,po);return{record:i,cells:[i.invoice_no,i.status||'—',money(m.total),money(m.collected),money(m.retention)]};}),(td,i)=>{
         td.append(button('Open / Edit',()=>{if(typeof showRegisterInvoice==='function')showRegisterInvoice(i.id);else showInvoiceDetails(i.id);}));
         td.append(button('Attachments',()=>manageAttachments('invoice',i.id),true));
       });

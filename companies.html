@@ -182,15 +182,15 @@ body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,Segoe UI,Arial,sa
 :where(button,input,select,textarea){font-size:15px}
 }
 </style>
-<script src="annual-analytics.js?v=20261130retention-date1"></script>
+<script src="annual-analytics.js?v=20261130drill-overdue1"></script>
 <script src="advance-payments.js?v=20261124seven1"></script>
 
 <link rel="stylesheet" href="workspace-layout.css?v=20261117b">
-<script src="workspace-ui.js?v=20261125r56"></script>
+<script src="workspace-ui.js?v=20261130drill-overdue1"></script>
 <link rel="stylesheet" href="compact-layout.css?v=20261118c">
 <style>#projectModal{z-index:2200!important;overflow:auto;padding:4vh 16px;box-sizing:border-box}#projectModal>div{width:620px!important;max-width:100%!important;max-height:90vh;overflow:auto;margin:0 auto!important;padding:20px!important;box-sizing:border-box}#projectModal label{display:block;font-size:12px;color:#475569;margin-bottom:4px}#projectModal input:not(.pe-combobox-input),#projectModal select{width:100%;box-sizing:border-box;padding:8px}#projectLookupNote{font-size:12px;line-height:1.4}</style>
 <script src="project-lookups.js?v=20261123e"></script>
-<script src="purchase-order-lookups.js?v=20261130order-sequence3" defer></script>
+<script src="purchase-order-lookups.js?v=20261130order-scope1" defer></script>
 <script src="invoice-entry-lookups.js?v=20261123g" defer></script>
 <script src="relationship-actions.js?v=20261118a"></script>
 <script src="searchable-selects.js?v=20261118b" defer></script>
@@ -380,7 +380,7 @@ async function loadCompanies(){
   const poBal=cp.reduce((n,p)=>n+Math.max(0,PEAnnual.orderGross(p)-ci.filter(i=>String(PEAnnual.orderFor(i)?.id)===String(p.id)).reduce((a,i)=>a+calc(i).total,0)),0);
   const today=new Date().toISOString().slice(0,10);
   const pending=owned.filter(i=>PEAnnual.workflow(i)==='waiting').reduce((n,i)=>n+calc(i).total,0);
-  const overdue=ci.reduce((n,i)=>n+calc(i).overdue,0);
+  const overdue=PEAnnual.receivableTotals(ci).overdue;
   const notDue=ci.reduce((n,i)=>n+calc(i).notDue,0);
   return {name,projects:rows,poCount:cp.length,poVal,poBal,billed,paid,collected,out,pending,overdue,notDue,ret};
  });
@@ -1410,8 +1410,8 @@ async function openProject(projectId){
  const poNos=(pos||[]).map(x=>x.po_no).filter(Boolean);
  let invs=[]; if(poNos.length){const r=await supabaseClient.from('invoice_details_with_retention').select('*').in('po_no',poNos); if(!r.error) invs=r.data||[];}
  const totalInv=invs.filter(PEAnnual.isIssued).reduce((a,x)=>a+PEAnnual.metrics(x,PEAnnual.orderFor(x)).total,0);
- const retained=invs.filter(PEAnnual.isIssued).reduce((a,x)=>a+PEAnnual.metrics(x,PEAnnual.orderFor(x)).retention,0);
- document.getElementById('projectDetails').innerHTML=`<div id="projectSummary" class="current-project"><div class="modal-actions"><button style="background:#64748b" onclick="backToCompanyProjects()">Back to Projects</button></div><h3>${escapeHtml(pr.project_name)}</h3><p><b>Company:</b> ${escapeHtml(pr.company)}</p><p><b>Department:</b> ${escapeHtml(pr.department)}</p><p><b>Project Manager:</b> ${escapeHtml(pr.project_manager)}</p><p><b>Status:</b> ${escapeHtml(pr.status)}</p><p><b>Issued Invoices Incl VAT:</b> ${totalInv.toFixed(2)} | <b>Retention:</b> ${retained.toFixed(2)}</p><button onclick="editProject(${pr.id})">Edit Project</button></div><div id="purchaseOrdersSection"><h3>Purchase Orders</h3><div id="poList">Loading...</div></div>`;
+ const amounts=PEAnnual.receivableTotals(invs.filter(i=>String(i.project_id)===String(projectId)));
+ document.getElementById('projectDetails').innerHTML=`<div id="projectSummary" class="current-project"><div class="modal-actions"><button style="background:#64748b" onclick="backToCompanyProjects()">Back to Projects</button></div><h3>${escapeHtml(pr.project_name)}</h3><p><b>Company:</b> ${escapeHtml(pr.company)}</p><p><b>Department:</b> ${escapeHtml(pr.department)}</p><p><b>Project Manager:</b> ${escapeHtml(pr.project_manager)}</p><p><b>Status:</b> ${escapeHtml(pr.status)}</p><p><b>Issued Invoices Incl VAT:</b> ${totalInv.toFixed(2)} | <b>Overdue:</b> ${amounts.overdue.toFixed(2)} | <b>Retention:</b> ${amounts.retention.toFixed(2)} | <b>Overdue Retention:</b> ${amounts.retentionOverdue.toFixed(2)}</p><button onclick="editProject(${pr.id})">Edit Project</button></div><div id="purchaseOrdersSection"><h3>Purchase Orders</h3><div id="poList">Loading...</div></div>`;
  setDashboardFocus('project');
  await loadPOs(projectId);
 }
@@ -1466,10 +1466,10 @@ function renderPOForm(data,projects,advanceAmount,advanceUsed,creating,id,viewOn
   <ol>
    <li>Enter the purchase order number.</li>
    <li>Select one customer.</li>
-   <li>Select the primary department and any additional departments for that customer.</li>
+   <li>Select a primary department and any additional departments for this purchase order.</li>
    <li>Select one open project. The links are recorded when you save.</li>
   </ol>
-  <p>A single linked option is selected automatically. When several options are available, choose from the filtered list.</p>
+  <p>A single available option is selected automatically. When several options are available, choose from the filtered list.</p>
  </aside>`:''}
  <section class="form-section"><h3>1. General Identification Data</h3><div class="invoice-fields">
  <div class="invoice-field"><label for="poe_no">PO Number</label><input id="poe_no" value="${escapeHtml(data.po_no)}"></div><div class="invoice-field"><label for="poe_company">Company / Customer</label><select id="poe_company"><option value="">Loading customers…</option></select></div>
@@ -1640,10 +1640,10 @@ async function addInvoice(poNo,projectId){
   <ol>
    <li>Enter the purchase order number.</li>
    <li>Select one customer.</li>
-   <li>Select the primary department and any additional departments for that customer.</li>
+   <li>Select a primary department and any additional departments for this purchase order.</li>
    <li>Select one open project. The links are recorded when you save.</li>
   </ol>
-  <p>A single linked option is selected automatically. When several options are available, choose from the filtered list.</p>
+  <p>A single available option is selected automatically. When several options are available, choose from the filtered list.</p>
  </aside>`:''}
  <section class="form-section"><h3>1. General Identification Data</h3><div class="invoice-fields">
  <div class="invoice-field"><label for="new_inv_type">Invoice Type</label><select id="new_inv_type">${PEInvoiceWorkflow.types.map(([key,label])=>`<option value="${key}" ${key==='draft'?'selected':''}>${label}</option>`).join('')}</select></div><div class="invoice-field"><label>Invoice Number *</label><input id="new_inv_invoice_no"></div><div class="invoice-field"><label>Approval / Workflow Status</label><select id="new_inv_status">${PEInvoiceWorkflow.stages.map(stage=>`<option>${stage}</option>`).join('')}</select></div>
