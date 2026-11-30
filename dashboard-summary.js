@@ -13,13 +13,16 @@ function renderCards(snapshot,filters){
  el('kpis').innerHTML=comparisonFamilies.map(family=>{
   const amounts=comparisonTotals(series,family.kind);
   const cards=family.labels.map(label=>{
-   const value=money((amounts.get(label)||0)/100);
-   const href=C.reportUrl(filters,family.name+' Status Comparison',{statusCategory:label});
+   const invoices=amounts.get(label)||0,retention=family.kind==='due'?(amounts.get('Retention '+label)||0):0;
+   const metric=family.name+' Status Comparison';
+   const href=C.reportUrl(filters,metric,{statusCategory:label,includeRetention:family.kind==='due'});
    const card='<a class="kpi trial-card comparison-kpi" href="'+esc(href)+'"><span class="label"><span class="status-key" style="--series-color:'+statusColors[label]+'"></span>'
-    +esc(label)+'</span><span class="value">'+esc(value)+'</span></a>';
-   if(family.kind!=='due'||label!=='Retention Not Due')return card;
-   const future=series.filter(item=>item.kind==='due'&&item.month==='future_retention'&&item.label===label).reduce((sum,item)=>sum+Math.round(Number(item.amount)*100),0);
-   return card+(future?link(filters,'Due Status Comparison','<span class="label">Included: Future Retention</span><span class="value">'+esc(money(future/100))+'</span>',{statusCategory:label,futureRetention:true},'comparison-kpi retention-subset'):'');
+    +esc(label)+'</span><span class="value">'+esc(money((invoices+retention)/100))+'</span></a>';
+   if(family.kind!=='due')return card;
+   const breakdown=(name,amount,category)=>link(filters,metric,'<span class="label">'+name+'</span><span class="value">'+esc(money(amount/100))+'</span>',{statusCategory:category},'comparison-kpi retention-subset');
+   const future=label==='Not Due'?series.filter(item=>item.kind==='due'&&item.month==='future_retention'&&item.label==='Retention '+label).reduce((sum,item)=>sum+Math.round(Number(item.amount)*100),0):0;
+   return card+breakdown('Invoices',invoices,label)+breakdown('Retention',retention,'Retention '+label)
+    +(future?link(filters,metric,'<span class="label">Of which: Future Retention</span><span class="value">'+esc(money(future/100))+'</span>',{statusCategory:'Retention '+label,futureRetention:true},'comparison-kpi retention-subset retention-future'):'');
   }).join('');
   const retentionTotal=family.kind==='due'?['Retention Not Due','Retention Due','Retention Overdue'].reduce((total,label)=>total+(amounts.get(label)||0),0):0;
   const retentionCard=family.kind==='due'?link(filters,'Due Status Comparison','<span class="label">Retention</span><span class="value">'+esc(money(retentionTotal/100))+'</span>',{statusCategory:'Retained'},'kpi trial-card comparison-kpi'):'';
@@ -29,19 +32,19 @@ function renderCards(snapshot,filters){
  }).join('');
 }
 function renderAlerts(s,f){
- const reports={draftDue:'Overdue Drafts',draftToday:'Drafts Due Today',draftFuture:'Scheduled Drafts',waiting:'Pending Approval',overdue:'Overdue'};
- el('invoiceAlerts').innerHTML=s.alerts.map(a=>link(f,reports[a.key],
+ const reports={draftDue:'Overdue Drafts',verification:'Sent to Verification',draftFuture:'Scheduled Drafts',waiting:'Pending Approval',overdue:'Overdue'};
+ el('invoiceAlerts').innerHTML=s.alerts.filter(a=>reports[a.key]).map(a=>link(f,reports[a.key],
   '<span class="alert-heading"><strong>'+esc(a.key==='overdue'?'Overdue collection':reports[a.key])+'</strong><span class="alert-count">'+a.count+'</span></span><span class="alert-value">'+esc(money(a.amount))+'</span>',
   {},'invoice-alert')).join('');
 }
 const chartNumber=new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:2});
 const chartMonth=new Intl.DateTimeFormat('en',{month:'short',timeZone:'UTC'});
-const statusColors={'Not Issued':'#64748b','Sent to Verification':'#7c3aed','Not Approved':'#b45309','Approved':'#2563eb',
- 'Not Due':'#4f46e5','Due':'#b45309','Overdue':'#be123c','Retained':'#7c3aed','Retention Not Due':'#7c3aed','Retention Due':'#a16207','Retention Overdue':'#9f1239',
- 'Collected':'#0f766e','Not Collected':'#64748b'};
+const statusColors={'Not Issued':'#475569','Sent to Verification':'#7e22ce','Not Approved':'#c2410c','Approved':'#1d4ed8',
+ 'Not Due':'#1d4ed8','Due':'#b77907','Overdue':'#b91c1c','Retained':'#7c3aed','Retention Not Due':'#7c3aed','Retention Due':'#a16207','Retention Overdue':'#9f1239',
+ 'Collected':'#047857','Not Collected':'#334155'};
 const comparisonFamilies=[
  {kind:'invoice',name:'Invoice',labels:['Not Issued','Sent to Verification','Not Approved','Approved']},
- {kind:'due',name:'Due',labels:['Not Due','Due','Overdue','Retention Not Due','Retention Due','Retention Overdue']},
+ {kind:'due',name:'Due',labels:['Not Due','Due','Overdue']},
  {kind:'collection',name:'Collection',labels:['Collected','Not Collected','Overdue']}
 ];
 function comparisonTotals(series,kind){
@@ -51,11 +54,17 @@ function comparisonTotals(series,kind){
  }
  return amounts;
 }
+function chartStatus(kind,label){
+ return kind==='due'&&label.startsWith('Retention ')?label.slice('Retention '.length):label;
+}
+function chartTotals(series,kind){
+ return comparisonTotals(series.map(row=>({...row,label:chartStatus(row.kind,row.label)})),kind);
+}
 function renderTotalsRing(panel,family,amounts,filters){
  const total=family.labels.reduce((sum,label)=>sum+(amounts.get(label)||0),0);
  const radius=42,track=2*Math.PI*radius;
  let offset=0;
- const route=label=>C.reportUrl(filters,family.name+' Status Comparison',{statusCategory:label});
+ const route=label=>C.reportUrl(filters,family.name+' Status Comparison',{statusCategory:label,includeRetention:family.kind==='due'});
  const segments=family.labels.map(label=>{
   const amount=amounts.get(label)||0;
   if(amount<=0||!total)return '';
@@ -83,13 +92,14 @@ function renderStatusCharts(snapshot,filters){
  })));
  for(const {id,kind,monthly,metric,labels} of chartTypes){
   const panel=el(id),groups=new Map();
-  if(!monthly){renderTotalsRing(panel,{name:metric.split(' ')[0],labels},comparisonTotals(series,kind),filters);continue;}
+  if(!monthly){renderTotalsRing(panel,{kind,name:metric.split(' ')[0],labels},chartTotals(series,kind),filters);continue;}
   for(const row of series){
    if(row.kind!==kind)continue;
    const key=row.month;
    if(!groups.has(key))groups.set(key,new Map());
    const amounts=groups.get(key);
-   amounts.set(row.label,(amounts.get(row.label)||0)+Math.round(Number(row.amount)*100));
+   const label=chartStatus(kind,row.label);
+   amounts.set(label,(amounts.get(label)||0)+Math.round(Number(row.amount)*100));
   }
   if(!groups.size){panel.innerHTML='<p class="status-chart-note">No matching invoices in this period.</p>';continue;}
   const color=label=>statusColors[label];
@@ -106,7 +116,7 @@ function renderStatusCharts(snapshot,filters){
    const bars=labels.map(label=>{
     if(!amounts.has(label))return '<span class="status-empty-slot" aria-hidden="true"></span>';
     const cents=amounts.get(label),height=Math.max(0,Math.min(100,25*cents/axisStep));
-    const href=C.reportUrl(filters,metric,{statusCategory:label,bucketFrom:start?month+'-01':'',bucketTo:monthEnd,undated:month==='undated',opening:month==='opening',futureRetention:month==='future_retention'});
+    const href=C.reportUrl(filters,metric,{statusCategory:label,includeRetention:kind==='due',bucketFrom:start?month+'-01':'',bucketTo:monthEnd,undated:month==='undated',opening:month==='opening',futureRetention:month==='future_retention'});
     const detail=(month==='opening'?'Opening Balance · ':month==='future_retention'?'Future Retention · ':month?month+' · ':'')+label+' · '+money(cents/100);
     return '<a class="status-column" href="'+esc(href)+'" title="'+esc(detail)+'" aria-label="'+esc(detail)+'">'
      +'<span class="status-bar" style="--bar-height:'+height+'%;--series-color:'+color(label)+'"></span></a>';

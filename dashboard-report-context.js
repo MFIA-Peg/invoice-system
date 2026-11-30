@@ -4,7 +4,7 @@ const C=global.PEDashboardContext||global.PETrialContext;
 let context,error='',initialized=false,selection=null,metric='',financialToken=0,detailRows=[];
 const financialMetrics={'Overdue Receivables':'overdue','Collectible Excluding Overdue':'collectible','Actual Cash Collections':'actual','Expected Cash Collections':'expected','Advances Received':'advances',
  'Billing Incl VAT':'billed','Collections':'collections','Net Collectible':'net_collectible',
- 'Pending Approval':'pending','Retention':'retention','Draft':'draft'};
+ 'Pending Approval':'pending','Sent to Verification':'verification','Retention':'retention','Draft':'draft'};
 const comparisonKinds={'Invoice Status Comparison':'invoice','Due Status Comparison':'due','Collection Status Comparison':'collection'};
 try{context=C.readContext();}catch(e){error=e.message;}
 const el=id=>document.getElementById(id),text=v=>String(v??''),esc=v=>text(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -63,7 +63,7 @@ function getFinancialRows(f,name){
  PEKPIFilter.clear(false);
  const kind=comparisonKinds[name];
  const parameters=kind?{comparisonKind:kind,comparisonCategory:context.statusCategory,
-  comparisonFrom:context.bucketFrom,comparisonTo:context.bucketTo,comparisonUndated:context.undated,comparisonOpening:context.opening,comparisonFutureRetention:context.futureRetention}:
+  comparisonFrom:context.bucketFrom,comparisonTo:context.bucketTo,comparisonUndated:context.undated,comparisonOpening:context.opening,comparisonFutureRetention:context.futureRetention,comparisonIncludeRetention:context.includeRetention}:
   {financialMeasure:financialMetrics[name]};
  db.rpc('dashboard_summary_trial_v1',{p_filters:{...f,...parameters},p_group_metric:'billed'})
  .then(({data,error})=>{
@@ -77,7 +77,7 @@ function getFinancialRows(f,name){
   renderKpiReport(detailRows,f);
   el('filterCount').textContent=detailRows.length+' financial entries';
   const amount=PEAnnual.round(detailRows.reduce((total,row)=>total+Number(row.amount),0));
-  el('dashboardContextSummary').textContent=name+(kind?' · '+context.statusCategory+(context.opening?' · Opening Balance':context.futureRetention?' · Future Retention':''):'')+' · '+money(amount)+' · As of '+data.reportDate;
+  el('dashboardContextSummary').textContent=name+(kind?' · '+context.statusCategory+(context.includeRetention?' · Invoices and Retention':'')+(context.opening?' · Opening Balance':context.futureRetention?' · Future Retention':''):'')+' · '+money(amount)+' · As of '+data.reportDate;
   showError('');
  }).catch(error=>{if(token===financialToken){showError(error.message||String(error));el('filterCount').textContent='Financial details unavailable';}});
 }

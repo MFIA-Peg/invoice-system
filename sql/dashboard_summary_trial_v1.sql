@@ -154,7 +154,7 @@ begin
     'undatedDraft',(select count(*) from live where workflow='draft' and invoice_date is null),'undatedRetention',(select count(*) from retained where retention>.005 and retention_due is null)) as value),
   alerts as (select jsonb_agg(jsonb_build_object('key',key,'count',n,'amount',amount) order by key) as value from (
     select 'draftDue' as key,count(*) as n,coalesce((pg_catalog.floor(((coalesce((sum(total)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100),0) as amount from operational where workflow='draft' and invoice_date<v_today
-    union all select 'draftToday',count(*),coalesce(round(sum(total)::numeric,2),0) from operational where workflow='draft' and invoice_date=v_today
+    union all select 'verification',count(*),coalesce(sum(round(total::numeric,2)),0) from operational where workflow='verification'
     union all select 'draftFuture',count(*),coalesce(round(sum(total)::numeric,2),0) from operational where workflow='draft' and invoice_date>v_today
     union all select 'waiting',count(*),coalesce((pg_catalog.floor(((coalesce((sum(total)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100),0) from operational where workflow='waiting'
     union all select 'overdue',count(*),coalesce((pg_catalog.floor(((coalesce((sum(balance)),0)::double precision+2.220446049250313e-16::double precision)*100)+0.5)/100),0) from operational where overdue and (v_from is null or due_date>=v_from) and (v_to is null or due_date<=v_to)) a),
@@ -236,6 +236,9 @@ begin
     union all
     select 'pending',id,invoice_no,po_no,order_id,invoice_date,'Pending Approval',total::numeric from waiting
     union all
+    select 'verification',id,invoice_no,po_no,order_id,invoice_date,'Sent to Verification',total::numeric
+      from operational where workflow='verification'
+    union all
     select 'retention',id,invoice_no,po_no,order_id,event_date,'Retention',amount::numeric
       from obligations where category='Retention' and amount>.005
         and (event_date is not null or (v_from is null and v_to is null))
@@ -305,7 +308,9 @@ begin
         from (
           select id,invoice_no,po_no,order_id,event_date,category,rounded_amount as amount
           from comparison_rows where kind=p_filters->>'comparisonKind' and (category=p_filters->>'comparisonCategory'
-            or (kind='due' and is_retention and p_filters->>'comparisonCategory'='Retained'))
+            or (kind='due' and is_retention and p_filters->>'comparisonCategory'='Retained')
+            or (kind='due' and is_retention and p_filters->>'comparisonIncludeRetention'='true'
+              and category='Retention '||(p_filters->>'comparisonCategory')))
             and (case
               when p_filters->>'comparisonOpening'='true' then is_opening
               when p_filters->>'comparisonFutureRetention'='true' then is_future_retention
