@@ -190,7 +190,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,Segoe UI,Arial,sa
 <link rel="stylesheet" href="compact-layout.css?v=20261118c">
 <style>#projectModal{z-index:2200!important;overflow:auto;padding:4vh 16px;box-sizing:border-box}#projectModal>div{width:620px!important;max-width:100%!important;max-height:90vh;overflow:auto;margin:0 auto!important;padding:20px!important;box-sizing:border-box}#projectModal label{display:block;font-size:12px;color:#475569;margin-bottom:4px}#projectModal input:not(.pe-combobox-input),#projectModal select{width:100%;box-sizing:border-box;padding:8px}#projectLookupNote{font-size:12px;line-height:1.4}</style>
 <script src="project-lookups.js?v=20261123e"></script>
-<script src="purchase-order-lookups.js?v=20261130open-projects1" defer></script>
+<script src="purchase-order-lookups.js?v=20261130order-sequence3" defer></script>
 <script src="invoice-entry-lookups.js?v=20261123g" defer></script>
 <script src="relationship-actions.js?v=20261118a"></script>
 <script src="searchable-selects.js?v=20261118b" defer></script>
@@ -201,7 +201,12 @@ body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,Segoe UI,Arial,sa
 <script src="access-control.js?v=20261123c"></script>
 <script src="unified-ui.js?v=20261124headers1" defer></script>
 <script src="entry-dialog.js?v=20261125r56" defer></script>
-<link rel="stylesheet" href="access-date-filters.css?v=20261125dates1"><script src="access-date-filters.js?v=20261125dates1" defer></script></head>
+<link rel="stylesheet" href="access-date-filters.css?v=20261125dates1"><script src="access-date-filters.js?v=20261125dates1" defer></script><style>
+#poe_extra_departments label{display:flex;align-items:center;gap:7px}#poe_extra_departments input{width:auto}
+.po-entry-guide{margin:0 0 14px;padding:12px 16px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;color:#172033}
+.po-entry-guide h3{margin:0 0 6px;font-size:14px}.po-entry-guide p{margin:6px 0 0;font-size:12px}.po-entry-guide ol{margin:0;padding-inline-start:20px;font-size:13px;line-height:1.5}
+</style>
+</head>
 
 <body>
 <header id="pe-global-nav"><div class="pe-nav-inner"><nav class="pe-nav-links" aria-label="Main navigation"><a href="dashboard.html">Dashboard</a><a href="companies.html" aria-current="page">Customers</a><a href="departments.html">Departments</a><a href="projects.html">Projects</a><a href="purchase-orders.html">Purchase Orders</a><a href="invoices.html">Invoices</a><a href="collections.html">Collections</a><a href="reports.html">Reports</a><a id="userManagementButton" href="system-management.html" hidden>System Administration</a></nav><div class="pe-nav-account"><span id="signedInUser"></span><button type="button" onclick="logoutUser()">Sign Out</button></div></div></header>
@@ -1456,9 +1461,21 @@ let purchaseOrderDrafts = [];
 function renderPOForm(data,projects,advanceAmount,advanceUsed,creating,id,viewOnly=false){
  purchaseOrderDrafts = [];
  const box=document.getElementById('invoiceModalContent');box.dataset.accessDepartment=data.department||'';box.innerHTML=`<h2>${creating?'Add':viewOnly?'View':'Edit'} Purchase Order</h2>
+ ${creating?`<aside class="po-entry-guide" aria-labelledby="po-entry-guide-title">
+  <h3 id="po-entry-guide-title">How to add a purchase order</h3>
+  <ol>
+   <li>Enter the purchase order number.</li>
+   <li>Select one customer.</li>
+   <li>Select the primary department and any additional departments for that customer.</li>
+   <li>Select one open project. The links are recorded when you save.</li>
+  </ol>
+  <p>A single linked option is selected automatically. When several options are available, choose from the filtered list.</p>
+ </aside>`:''}
  <section class="form-section"><h3>1. General Identification Data</h3><div class="invoice-fields">
- <div class="invoice-field"><label>PO Number</label><input id="poe_no" value="${escapeHtml(data.po_no)}"></div><div class="invoice-field"><label>ERP Code</label><input id="poe_erp_code" type="text" value="${escapeHtml(data.erp_code||'')}"></div><div class="invoice-field"><label>Company / Customer</label><select id="poe_company"><option value="">Loading customers…</option></select></div>
- <div class="invoice-field"><label>Department</label><select id="poe_department"><option value="">Loading departments…</option></select></div><div class="invoice-field"><label>Project</label><select id="poe_project">${(projects||[]).map(x=>`<option value="${x.id}" ${Number(x.id)===Number(data.project_id)?'selected':''}>${escapeHtml(x.project_name)}</option>`).join('')}</select></div>
+ <div class="invoice-field"><label for="poe_no">PO Number</label><input id="poe_no" value="${escapeHtml(data.po_no)}"></div><div class="invoice-field"><label for="poe_company">Company / Customer</label><select id="poe_company"><option value="">Loading customers…</option></select></div>
+ <div class="invoice-field"><label for="poe_department">Primary Department</label><select id="poe_department"><option value="">Loading departments…</option></select></div>
+ ${viewOnly?'':`<div class="invoice-field" hidden><label id="poe_extra_label">Additional Departments</label><div id="poe_extra_departments" role="group" aria-labelledby="poe_extra_label"></div></div>`}
+ <div class="invoice-field"><label for="poe_project">Project</label><select id="poe_project">${(projects||[]).map(x=>`<option value="${x.id}" ${Number(x.id)===Number(data.project_id)?'selected':''}>${escapeHtml(x.project_name)}</option>`).join('')}</select></div> <div class="invoice-field"><label for="poe_erp_code">ERP Code</label><input id="poe_erp_code" type="text" value="${escapeHtml(data.erp_code||'')}"></div>
  <div class="invoice-field"><label>PO Date</label><input id="poe_date" type="date" value="${toDateInput(data.po_date)}"></div><div class="invoice-field"><label>Expiry Date</label><input id="poe_expiry" type="date" value="${toDateInput(data.expiry_date)}"></div>
  <div class="invoice-field"><label>PO Status</label><select id="poe_status"><option value="Open" ${(data.status||'Open')==='Open'?'selected':''}>Open</option><option value="Closed" ${data.status==='Closed'?'selected':''}>Closed</option></select></div><div class="invoice-field"><label>Notes</label><textarea id="poe_notes">${escapeHtml(data.notes||'')}</textarea></div>
  </div></section>
@@ -1575,7 +1592,7 @@ async function savePOChanges(creating=false){
  const projectId=Number(document.getElementById('poe_project').value);const {data:pr}=await supabaseClient.from('projects').select('project_name').eq('id',projectId).single();
  const applicable=document.getElementById('poe_retention').value==='true';const pct=Number(document.getElementById('poe_retention_pct').value||0);const days=Number(document.getElementById('poe_retention_days').value||0);
  const advancePct=Number(document.getElementById('poe_advance_pct').value||0);if(pct<0||pct>100||days<0||advancePct<0||advancePct>100){alert('Invalid retention or advance payment percentage/period.');return;}
- const advanceReceived=Number(document.getElementById('poe_advance_received')?.value||0);if(advanceReceived<0){alert('Advance received amount cannot be negative.');return;}const payload={erp_code:document.getElementById('poe_erp_code').value.trim()||null,advance_received_amount:advanceReceived,advance_payment_percentage:advancePct,po_no:document.getElementById('poe_no').value.trim(),company:document.getElementById('poe_company').value.trim(),department:document.getElementById('poe_department').value.trim(),project_id:projectId,project_name:pr?.project_name||'',po_value_ex_vat:Number(document.getElementById('poe_value').value||0),vat:document.getElementById('poe_vat').value==='true',po_date:document.getElementById('poe_date').value||null,expiry_date:document.getElementById('poe_expiry').value||null,retention_basis:document.getElementById('poe_retention_basis').value,retention_applicable:applicable,retention_percentage:applicable?pct:0,retention_period_days:applicable?days:0,status:document.getElementById('poe_status').value,archive:document.getElementById('poe_status').value==='Closed',notes:document.getElementById('poe_notes').value};
+ const advanceReceived=Number(document.getElementById('poe_advance_received')?.value||0);if(advanceReceived<0){alert('Advance received amount cannot be negative.');return;}const payload={additional_department_ids:PEOrderLookups.additionalDepartments(),erp_code:document.getElementById('poe_erp_code').value.trim()||null,advance_received_amount:advanceReceived,advance_payment_percentage:advancePct,po_no:document.getElementById('poe_no').value.trim(),company:document.getElementById('poe_company').value.trim(),department:document.getElementById('poe_department').value.trim(),project_id:projectId,project_name:pr?.project_name||'',po_value_ex_vat:Number(document.getElementById('poe_value').value||0),vat:document.getElementById('poe_vat').value==='true',po_date:document.getElementById('poe_date').value||null,expiry_date:document.getElementById('poe_expiry').value||null,retention_basis:document.getElementById('poe_retention_basis').value,retention_applicable:applicable,retention_percentage:applicable?pct:0,retention_period_days:applicable?days:0,status:document.getElementById('poe_status').value,archive:document.getElementById('poe_status').value==='Closed',notes:document.getElementById('poe_notes').value};
   const count = purchaseOrderDraftCount();
   if (count === null) return;
   if (count > 0 && payload.status !== 'Open') {alert('Create invoice drafts only for an open purchase order.');return;}
@@ -1587,11 +1604,9 @@ async function savePOChanges(creating=false){
   button.disabled=true;
   try{
    if (count > 0) await PEAccess.require(supabaseClient, 'invoices', 'add', payload.department);
-   const result = count > 0
-    ? await supabaseClient.rpc('create_purchase_order_with_invoice_drafts', {p_order:payload,p_drafts:purchaseOrderDrafts})
-    : await supabaseClient.from('pos').insert([payload]);
+   const result=await supabaseClient.rpc('create_purchase_order_with_invoice_drafts',{p_order:payload,p_drafts:purchaseOrderDrafts});
    if(result.error)throw result.error;
-   if(count > 0 && result.data?.draft_count !== count)throw Error('Draft creation was not confirmed. Refresh the purchase order register.');
+   if(!result.data?.id || result.data.draft_count !== count)throw Error('Draft creation was not confirmed. Refresh the purchase order register.');
    if(!PEEntry.saved())location.href='purchase-orders.html';
   }catch(error){alert('Save failed: '+error.message);}
   finally{button.disabled=false;}
@@ -1620,6 +1635,16 @@ async function addInvoice(poNo,projectId){
  let po={},pr={};if(poNo&&projectId){const results=await Promise.all([supabaseClient.from('projects').select('*').eq('id',projectId).single(),supabaseClient.from('pos').select('*').eq('po_no',poNo).single()]);for(const r of results)if(r.error)throw r.error;pr=results[0].data;po=results[1].data;}
  currentInvoiceId=null;currentInvoicePoNo=po.po_no||null;currentProjectId=po.project_id||null;currentInvoiceVat=po.vat===true;window.currentPOForInvoice=po;window.currentAdvanceAvailable=0;
  document.getElementById('invoiceModalContent').innerHTML=`<h2>Add Invoice</h2>
+ ${creating?`<aside class="po-entry-guide" aria-labelledby="po-entry-guide-title">
+  <h3 id="po-entry-guide-title">How to add a purchase order</h3>
+  <ol>
+   <li>Enter the purchase order number.</li>
+   <li>Select one customer.</li>
+   <li>Select the primary department and any additional departments for that customer.</li>
+   <li>Select one open project. The links are recorded when you save.</li>
+  </ol>
+  <p>A single linked option is selected automatically. When several options are available, choose from the filtered list.</p>
+ </aside>`:''}
  <section class="form-section"><h3>1. General Identification Data</h3><div class="invoice-fields">
  <div class="invoice-field"><label for="new_inv_type">Invoice Type</label><select id="new_inv_type">${PEInvoiceWorkflow.types.map(([key,label])=>`<option value="${key}" ${key==='draft'?'selected':''}>${label}</option>`).join('')}</select></div><div class="invoice-field"><label>Invoice Number *</label><input id="new_inv_invoice_no"></div><div class="invoice-field"><label>Approval / Workflow Status</label><select id="new_inv_status">${PEInvoiceWorkflow.stages.map(stage=>`<option>${stage}</option>`).join('')}</select></div>
  <div class="invoice-field"><label>Invoice Date</label><input id="new_inv_start_date" type="date" value="${localToday()}"></div><div class="invoice-field"><label>Approval Date</label><input id="new_inv_approval_date" type="date" value="" oninput="updateNewInvoiceTotals()" onchange="updateNewInvoiceTotals()"></div>
