@@ -20,6 +20,9 @@ declare
   v_all_dates boolean;
   v_start date;
   v_end date;
+  v_daily boolean;
+  v_chart_start date;
+  v_chart_end date;
   v_report_date date;
   v_invoice_criteria boolean;
   v_result jsonb;
@@ -36,6 +39,9 @@ begin
   v_all_dates := v_from is null and v_to is null and (v_due_from is not null or v_due_to is not null or v_payment='Overdue' or v_attention='overdue');
   v_start := case when v_from is null and v_to is null and not v_all_dates then date_trunc('year',v_today)::date else v_from end;
   v_end := case when v_from is null and v_to is null and not v_all_dates then (date_trunc('year',v_today)+interval '1 year - 1 day')::date else v_to end;
+  v_daily := case when v_from is not null and v_to is not null then v_to+1 < v_from+interval '3 months' when v_from is null and v_to is null and v_due_from is not null and v_due_to is not null then v_due_to+1 < v_due_from+interval '3 months' else false end;
+  v_chart_start := case when v_daily then coalesce(v_from,v_due_from) else v_start end;
+  v_chart_end := case when v_daily then coalesce(v_to,v_due_to) else v_end end;
   v_report_date := coalesce(v_to,v_today);
   v_invoice_criteria := v_status<>'' or v_payment<>'' or v_attention<>'' or v_due_from is not null or v_due_to is not null;
   with
@@ -280,29 +286,31 @@ begin
     from obligations o where o.amount>.005
   ),
   comparison_dated as (
-    select r.*,(r.event_date<v_start and (
+    select r.*,(r.event_date<v_chart_start and (
       (r.kind='invoice' and r.category in ('Not Issued','Sent to Verification','Not Approved'))
       or (r.kind in ('due','collection') and r.category='Overdue')
       or (r.kind='due' and r.is_retention)
     )) is true as is_opening,
-    (r.kind='due' and r.is_retention and r.event_date>v_end) is true as is_future_retention
+    (r.kind='due' and r.is_retention and r.event_date>v_chart_end) is true as is_future_retention
     from comparison_unfiltered r
   ),
   comparison_rows as materialized (
     select r.*,round(r.amount,2) as rounded_amount
     from comparison_dated r
     where r.is_future_retention
-      or (r.is_opening and (v_end is null or v_start<=v_end))
-      or (r.event_date is not null and (v_start is null or r.event_date>=v_start) and (v_end is null or r.event_date<=v_end))
+      or (r.is_opening and (v_chart_end is null or v_chart_start<=v_chart_end))
+      or (r.event_date is not null and (v_chart_start is null or r.event_date>=v_chart_start) and (v_chart_end is null or r.event_date<=v_chart_end))
       or (r.event_date is null and v_from is null and v_to is null)
   ),
   comparison_sums as (
-    select case when is_opening then 'opening' when is_future_retention then 'future_retention' else coalesce(to_char(event_date,'YYYY-MM'),'undated') end as month,kind,category as label,
+    select case when is_opening then 'opening' when is_future_retention then 'future_retention' else coalesce(to_char(event_date,case when v_daily then 'YYYY-MM-DD' else 'YYYY-MM' end),'undated') end as month,kind,category as label,
       sum(rounded_amount) as amount
     from comparison_rows group by 1,2,3
   ),
   comparison_data as (
     select jsonb_build_object(
+      'granularity',case when v_daily then 'day' else 'month' end,
+      'start',v_chart_start,'end',v_chart_end,
       'series',coalesce((select jsonb_agg(to_jsonb(s) order by case month when 'opening' then 0 when 'undated' then 2 when 'future_retention' then 3 else 1 end,month,kind,label) from comparison_sums s),'[]'::jsonb),
       'rows',coalesce((select jsonb_agg(to_jsonb(r) order by event_date nulls last,invoice_no,category)
         from (

@@ -50,6 +50,7 @@
 .status-axis{height:clamp(180px,38vh,340px);display:flex;flex-direction:column;justify-content:space-between;position:relative;color:#52637b;font-size:10px;font-variant-numeric:tabular-nums;text-align:right}
 .status-axis span{position:absolute;right:0;top:calc(var(--tick)*25%);line-height:1;transform:translateY(-50%)}
 .status-groups{display:grid;grid-template-columns:repeat(var(--group-count),minmax(0,1fr));min-width:0}
+.status-groups-daily{grid-template-columns:repeat(var(--group-count),minmax(56px,1fr));overflow-x:auto;padding-bottom:4px}
 .status-group{display:grid;grid-template-rows:clamp(180px,38vh,340px) 18px;min-width:0;gap:5px}
 .status-bars{display:flex;justify-content:center;align-items:stretch;gap:1px;padding:0 1px;background:repeating-linear-gradient(to top,#e4ebf4 0 1px,transparent 1px 25%);border-bottom:1px solid #9aacc3}
 .status-column,.status-empty-slot{flex:1;min-width:0;max-width:40px;height:100%;display:flex;align-items:flex-end;justify-content:center;position:relative;text-decoration:none}
@@ -135,9 +136,9 @@ button{border-radius:9px;min-height:40px}button:focus-visible,a:focus-visible{ou
 <section><h3>Collection status</h3><div id="totalCollectionStatus"></div></section>
 </div></section>
 <section class="trial-results monthly-comparison" hidden>
-<h2>Monthly comparison</h2>
+<h2 id="comparisonHeading">Monthly comparison</h2>
 <section class="panel comparison-family"><h3>Invoice status · invoice date</h3><div id="monthlyInvoiceStatus"></div></section>
 <section class="panel comparison-family"><h3>Due status · due date</h3><div id="monthlyDueStatus"></div></section>
 <section class="panel comparison-family"><h3>Collection status · payment or due date</h3><div id="monthlyCollectionStatus"></div>
 <p class="muted">Collections follow the payment date. Uncollected and overdue balances follow the due date. Prior-period unissued, unapproved and overdue amounts appear as an Opening Balance before the first month. Unpaid retention due before the period is included in Opening Balance; retention due after the end is grouped under Future Retention.</p></section>
-</section></main><script src="dashboard-summary.js?v=20261130due-mix2"></script></body></html>
+</section></main><script src="dashboard-summary.js?v=20261201daily1"></script></body></html>
