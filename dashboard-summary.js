@@ -87,8 +87,8 @@ function renderTotalsRing(panel,family,amounts,filters){
   +'<text x="60" y="72" class="total-ring-unit">SAR</text></svg><ul class="total-ring-legend">'+legend+'</ul></div>';
 }
 function renderStatusCharts(snapshot,filters){
- const comparison=snapshot.comparison||{},series=comparison.series||[], daily=comparison.granularity==='day';
- el('comparisonHeading').textContent=daily?'Daily comparison':'Monthly comparison';
+ const comparison=snapshot.comparison||{},series=comparison.series||[], daily=comparison.granularity==='day',weekly=comparison.granularity==='week',shortRange=daily||weekly;
+ el('comparisonHeading').textContent=daily?'Daily comparison':weekly?'Weekly comparison':'Monthly comparison';
  const chartTypes=comparisonFamilies.flatMap(family=>[true,false].map(monthly=>({
   ...family,monthly,id:(monthly?'monthly':'total')+family.name+'Status',metric:family.name+' Status Comparison'
  })));
@@ -103,8 +103,8 @@ function renderStatusCharts(snapshot,filters){
    const label=chartStatus(kind,row.label);
    amounts.set(label,(amounts.get(label)||0)+Math.round(Number(row.amount)*100));
   }
-  if(daily){
-   for(const day=new Date(comparison.start+'T00:00:00Z');day<=new Date(comparison.end+'T00:00:00Z');day.setUTCDate(day.getUTCDate()+1)){
+  if(shortRange){
+   for(const day=new Date(comparison.start+'T00:00:00Z');day<=new Date(comparison.end+'T00:00:00Z');day.setUTCDate(day.getUTCDate()+(weekly?7:1))){
     const key=day.toISOString().slice(0,10);
     if(!groups.has(key))groups.set(key,new Map());
    }
@@ -122,9 +122,10 @@ function renderStatusCharts(snapshot,filters){
   const axis='<div class="status-axis" aria-label="Value in SAR">'+[4,3,2,1,0].map((n,index)=>'<span style="--tick:'+index+'">'+chartNumber.format(n*axisStep/100)+'</span>').join('')+'</div>';
   const spansYears=monthly&&new Set([...groups.keys()].filter(month=>month!=='undated'&&month!=='opening'&&month!=='future_retention').map(month=>month.slice(0,4))).size>1;
   const groupsHtml=[...groups.entries()].map(([month,amounts],index)=>{
-   const dateKey=/^\d{4}-\d{2}(?:-\d{2})?$/.test(month),bucketFrom=dateKey?(daily?month:month+'-01'):'';
+   const dateKey=/^\d{4}-\d{2}(?:-\d{2})?$/.test(month),bucketFrom=dateKey?(shortRange?month:month+'-01'):'';
    const start=bucketFrom?new Date(bucketFrom+'T00:00:00Z'):null;
-   const monthEnd=daily?bucketFrom:start?new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,0)).toISOString().slice(0,10):'';
+   const weekEnd=weekly&&start?new Date(start.getTime()+6*86400000).toISOString().slice(0,10):'';
+   const monthEnd=weekly?(weekEnd>comparison.end?comparison.end:weekEnd):daily?bucketFrom:start?new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,0)).toISOString().slice(0,10):'';
    const bars=labels.map(label=>{
     if(!amounts.has(label))return '<span class="status-empty-slot" aria-hidden="true"></span>';
     const cents=amounts.get(label),height=Math.max(0,Math.min(100,25*cents/axisStep));
@@ -134,7 +135,7 @@ function renderStatusCharts(snapshot,filters){
      +'<span class="status-bar" style="--bar-height:'+height+'%;--series-color:'+color(label)+'"></span></a>';
    }).join('');
    return '<div class="status-group"><div class="status-bars">'+bars+'</div>'
-    +(start?'<span class="status-month" title="'+esc(month)+'">'+esc(daily?chartDay.format(start):chartMonth.format(start)+(spansYears&&(index===0||start.getUTCMonth()===0)?' '+month.slice(2,4):''))+'</span>':month==='opening'?'<span class="status-month" title="Opening Balance">Opening</span>':month==='future_retention'?'<span class="status-month" title="Future Retention">Future</span>':month==='undated'?'<span class="status-month">Undated</span>':'')+'</div>';
+    +(start?'<span class="status-month" title="'+esc(month)+'">'+esc(shortRange?chartDay.format(start):chartMonth.format(start)+(spansYears&&(index===0||start.getUTCMonth()===0)?' '+month.slice(2,4):''))+'</span>':month==='opening'?'<span class="status-month" title="Opening Balance">Opening</span>':month==='future_retention'?'<span class="status-month" title="Future Retention">Future</span>':month==='undated'?'<span class="status-month">Undated</span>':'')+'</div>';
   }).join('');
   panel.innerHTML=legend+'<div class="status-chart-body">'+axis+'<div class="status-groups'+(daily?' status-groups-daily':'')+'" style="--group-count:'+groups.size+'">'
    +groupsHtml+'</div></div><p class="status-chart-value">SAR · Select a column for details</p>';
