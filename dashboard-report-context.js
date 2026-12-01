@@ -63,7 +63,7 @@ function getFinancialRows(f,name){
  PEKPIFilter.clear(false);
  const kind=comparisonKinds[name];
  const parameters=kind?{comparisonKind:kind,comparisonCategory:context.statusCategory,
-  comparisonFrom:context.bucketFrom,comparisonTo:context.bucketTo,comparisonUndated:context.undated,comparisonOpening:context.opening,comparisonFutureRetention:context.futureRetention,comparisonIncludeRetention:context.includeRetention}:
+  comparisonFrom:context.bucketFrom,comparisonTo:context.bucketTo,comparisonUndated:context.undated,comparisonOpening:context.opening,comparisonFutureRetention:context.futureRetention,comparisonIncludeRetention:context.includeRetention,comparisonChartScope:context.chartScope,comparisonChartOutside:context.chartOutside}:
   {financialMeasure:financialMetrics[name]};
  db.rpc('dashboard_summary_trial_v1',{p_filters:{...f,...parameters},p_group_metric:'billed'})
  .then(({data,error})=>{
@@ -77,7 +77,7 @@ function getFinancialRows(f,name){
   renderKpiReport(detailRows,f);
   el('filterCount').textContent=detailRows.length+' financial entries';
   const amount=PEAnnual.round(detailRows.reduce((total,row)=>total+Number(row.amount),0));
-  el('dashboardContextSummary').textContent=name+(kind?' · '+context.statusCategory+(context.includeRetention?' · Invoices and Retention':'')+(context.opening?' · Opening Balance':context.futureRetention?' · Future Retention':''):'')+' · '+money(amount)+' · As of '+data.reportDate;
+  el('dashboardContextSummary').textContent=name+(kind?' · '+context.statusCategory+(context.includeRetention?' · Invoices and Retention':'')+(context.opening?' · Opening Balance':context.futureRetention?(context.chartOutside?' · After Period':' · Future Retention'):''):'')+' · '+money(amount)+' · As of '+data.reportDate;
   showError('');
  }).catch(error=>{if(token===financialToken){showError(error.message||String(error));el('filterCount').textContent='Financial details unavailable';}});
 }

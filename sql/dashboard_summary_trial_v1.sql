@@ -21,6 +21,9 @@ declare
   v_start date;
   v_end date;
   v_granularity text;
+  v_chart_mode text := coalesce(p_filters->>'comparisonMode','');
+  v_chart_scope boolean := p_filters->>'comparisonChartScope'='true';
+  v_chart_outside boolean := p_filters->>'comparisonChartOutside'='true';
   v_selected_start date;
   v_selected_end date;
   v_chart_start date;
@@ -47,7 +50,8 @@ begin
     when v_selected_end-v_selected_start+1 between 32 and 92 then 'week' else 'month' end;
   v_chart_start := case when v_granularity<>'month' then v_selected_start else v_start end;
   v_chart_end := case when v_granularity<>'month' then v_selected_end else v_end end;
-  v_report_date := coalesce(v_to,v_today);
+  if v_chart_scope and v_chart_mode in ('day','month','year','period') then v_granularity:=v_chart_mode; end if;
+  v_report_date := case when v_chart_scope then least(coalesce(v_to,v_today),v_today) else coalesce(v_to,v_today) end;
   v_invoice_criteria := v_status<>'' or v_payment<>'' or v_attention<>'' or v_due_from is not null or v_due_to is not null;
   with
   pr as materialized (select id,project_name,company,department from public.projects where (select public.can_read_module('projects'))),
@@ -274,33 +278,37 @@ begin
     select 'invoice' as kind, i.id, i.invoice_no, i.po_no, i.order_id,
       i.invoice_date as event_date,
       case i.workflow when 'draft' then 'Not Issued' when 'verification' then 'Sent to Verification' when 'waiting' then 'Not Approved' else 'Approved' end as category,
-      i.billing_total::numeric as amount, false as is_retention
+      i.billing_total::numeric as amount, false as is_retention,
+      case when i.workflow in ('draft','verification','waiting') then i.billing_total
+        when lower(btrim(i.status)) not in ('bad debit','bad debits') then i.balance+i.retention else 0 end::numeric as outside_amount
     from live i
     union all
     select 'due', o.id, o.invoice_no, o.po_no, o.order_id, o.event_date,
       concat(case when o.category='Retention' then 'Retention ' else '' end,
         case when o.event_date<v_report_date then 'Overdue' when o.event_date=v_report_date then 'Due' else 'Not Due' end),
-      o.amount::numeric, o.category='Retention'
+      o.amount::numeric, o.category='Retention',o.amount::numeric
     from obligations o where o.amount>.005
     union all
-    select 'collection', r.id, r.invoice_no, r.po_no, r.order_id, r.event_date, 'Collected', r.amount, false
+    select 'collection', r.id, r.invoice_no, r.po_no, r.order_id, r.event_date, 'Collected', r.amount, false,0::numeric
     from financial_rows r where r.measure='actual' and r.event_date<=least(v_today,v_report_date)
     union all
     select 'collection', o.id, o.invoice_no, o.po_no, o.order_id, o.event_date,
-      case when o.event_date<v_report_date then 'Overdue' else 'Not Collected' end, o.amount::numeric, o.category='Retention'
+      case when o.event_date<v_report_date then 'Overdue' else 'Not Collected' end, o.amount::numeric, o.category='Retention',o.amount::numeric
     from obligations o where o.amount>.005
   ),
   comparison_dated as (
     select r.*,(r.event_date<v_chart_start and (
-      (r.kind='invoice' and r.category in ('Not Issued','Sent to Verification','Not Approved'))
+      (v_chart_scope and v_chart_outside and r.outside_amount>.005)
+      or (not coalesce(v_chart_scope,false) and ((r.kind='invoice' and r.category in ('Not Issued','Sent to Verification','Not Approved'))
       or (r.kind in ('due','collection') and r.category='Overdue')
-      or (r.kind='due' and r.is_retention)
+      or (r.kind='due' and r.is_retention)))
     )) is true as is_opening,
-    (r.kind='due' and r.is_retention and r.event_date>v_chart_end) is true as is_future_retention
+    (r.event_date>v_chart_end and ((v_chart_scope and v_chart_outside and r.outside_amount>.005)
+      or (not coalesce(v_chart_scope,false) and r.kind='due' and r.is_retention))) is true as is_future_retention
     from comparison_unfiltered r
   ),
   comparison_rows as materialized (
-    select r.*,round(r.amount,2) as rounded_amount
+    select r.*,round(case when v_chart_scope and (r.is_opening or r.is_future_retention) then r.outside_amount else r.amount end,2) as rounded_amount
     from comparison_dated r
     where r.is_future_retention
       or (r.is_opening and (v_chart_end is null or v_chart_start<=v_chart_end))
@@ -308,7 +316,7 @@ begin
       or (r.event_date is null and v_from is null and v_to is null)
   ),
   comparison_sums as (
-    select case when is_opening then 'opening' when is_future_retention then 'future_retention' else coalesce(case v_granularity when 'day' then to_char(event_date,'YYYY-MM-DD') when 'week' then to_char(v_chart_start+((event_date-v_chart_start)/7)*7,'YYYY-MM-DD') else to_char(event_date,'YYYY-MM') end,'undated') end as month,kind,category as label,
+    select case when is_opening then 'opening' when is_future_retention then case when v_chart_scope then 'future_open' else 'future_retention' end else coalesce(case v_granularity when 'day' then to_char(event_date,'YYYY-MM-DD') when 'year' then to_char(event_date,'YYYY') when 'period' then 'period' when 'week' then to_char(v_chart_start+((event_date-v_chart_start)/7)*7,'YYYY-MM-DD') else to_char(event_date,'YYYY-MM') end,'undated') end as month,kind,category as label,
       sum(rounded_amount) as amount
     from comparison_rows group by 1,2,3
   ),
@@ -316,7 +324,7 @@ begin
     select jsonb_build_object(
       'granularity',v_granularity,
       'start',v_chart_start,'end',v_chart_end,
-      'series',coalesce((select jsonb_agg(to_jsonb(s) order by case month when 'opening' then 0 when 'undated' then 2 when 'future_retention' then 3 else 1 end,month,kind,label) from comparison_sums s),'[]'::jsonb),
+      'series',coalesce((select jsonb_agg(to_jsonb(s) order by case month when 'opening' then 0 when 'undated' then 2 when 'future_retention' then 3 when 'future_open' then 3 else 1 end,month,kind,label) from comparison_sums s),'[]'::jsonb),
       'rows',coalesce((select jsonb_agg(to_jsonb(r) order by event_date nulls last,invoice_no,category)
         from (
           select id,invoice_no,po_no,order_id,event_date,category,rounded_amount as amount

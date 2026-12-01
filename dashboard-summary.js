@@ -86,15 +86,15 @@ function renderTotalsRing(panel,family,amounts,filters){
   +'<text x="60" y="60" class="total-ring-center">'+esc(chartNumber.format(total/100))+'</text>'
   +'<text x="60" y="72" class="total-ring-unit">SAR</text></svg><ul class="total-ring-legend">'+legend+'</ul></div>';
 }
-function renderStatusCharts(snapshot,filters){
- const comparison=snapshot.comparison||{},series=comparison.series||[], daily=comparison.granularity==='day',weekly=comparison.granularity==='week',shortRange=daily||weekly;
- el('comparisonHeading').textContent=daily?'Daily comparison':weekly?'Weekly comparison':'Monthly comparison';
+function renderStatusCharts(snapshot,filters,options={}){
+ const comparison=snapshot.comparison||{},series=comparison.series||[], daily=comparison.granularity==='day',weekly=comparison.granularity==='week',yearly=comparison.granularity==='year',compare=comparison.granularity==='compare',shortRange=daily||weekly;
+ el('comparisonHeading').textContent=daily?'Daily comparison':weekly?'Weekly comparison':yearly?'Yearly comparison':compare?'Same period by year':'Monthly comparison';
  const chartTypes=comparisonFamilies.flatMap(family=>[true,false].map(monthly=>({
   ...family,monthly,id:(monthly?'monthly':'total')+family.name+'Status',metric:family.name+' Status Comparison'
  })));
  for(const {id,kind,monthly,metric,labels} of chartTypes){
   const panel=el(id),groups=new Map();
-  if(!monthly){renderTotalsRing(panel,{kind,name:metric.split(' ')[0],labels},chartTotals(series,kind),filters);continue;}
+  if(!monthly){renderTotalsRing(panel,{kind,name:metric.split(' ')[0],labels},chartTotals(options.original?.series||series,kind),filters);continue;}
   for(const row of series){
    if(row.kind!==kind)continue;
    const key=row.month;
@@ -103,15 +103,18 @@ function renderStatusCharts(snapshot,filters){
    const label=chartStatus(kind,row.label);
    amounts.set(label,(amounts.get(label)||0)+Math.round(Number(row.amount)*100));
   }
-  if(shortRange){
-   for(const day=new Date(comparison.start+'T00:00:00Z');day<=new Date(comparison.end+'T00:00:00Z');day.setUTCDate(day.getUTCDate()+(weekly?7:1))){
-    const key=day.toISOString().slice(0,10);
+  if(!compare&&comparison.start&&comparison.end){
+   let point=shortRange?comparison.start:yearly?comparison.start.slice(0,4)+'-01-01':comparison.start.slice(0,7)+'-01';
+   for(;point<=comparison.end;point=shortRange?stepChartDate(point,weekly?7:1):shiftChartDate(point,yearly?12:1)){
+    const key=shortRange?point:point.slice(0,yearly?4:7);
     if(!groups.has(key))groups.set(key,new Map());
    }
-   const rank=key=>key==='opening'?0:key==='undated'?2:key==='future_retention'?3:1;
+   const rank=key=>key==='opening'?0:key==='undated'?2:key==='future_retention'||key==='future_open'?3:1;
    const sorted=[...groups].sort(([a],[b])=>rank(a)-rank(b)||a.localeCompare(b));
    groups.clear();for(const [key,amounts]of sorted)groups.set(key,amounts);
   }
+  if(compare)for(let i=0;i<comparison.periods.length;i++)if(!groups.has('period:'+i))groups.set('period:'+i,new Map());
+  if(compare){const sorted=[...groups].sort(([a],[b])=>a.localeCompare(b));groups.clear();for(const [key,amounts]of sorted)groups.set(key,amounts);}
   if(!groups.size){panel.innerHTML='<p class="status-chart-note">No matching invoices in this period.</p>';continue;}
   const color=label=>statusColors[label];
   const maxValue=Math.max(1,...[...groups.values()].flatMap(amounts=>[...amounts.values()]));
@@ -122,20 +125,22 @@ function renderStatusCharts(snapshot,filters){
   const axis='<div class="status-axis" aria-label="Value in SAR">'+[4,3,2,1,0].map((n,index)=>'<span style="--tick:'+index+'">'+chartNumber.format(n*axisStep/100)+'</span>').join('')+'</div>';
   const spansYears=monthly&&new Set([...groups.keys()].filter(month=>month!=='undated'&&month!=='opening'&&month!=='future_retention').map(month=>month.slice(0,4))).size>1;
   const groupsHtml=[...groups.entries()].map(([month,amounts],index)=>{
-   const dateKey=/^\d{4}-\d{2}(?:-\d{2})?$/.test(month),bucketFrom=dateKey?(shortRange?month:month+'-01'):'';
+   const period=compare?comparison.periods[Number(month.split(':')[1])]:comparison.periods?.[0];
+   const annual=yearly&&/^\d{4}$/.test(month);
+   const dateKey=/^\d{4}-\d{2}(?:-\d{2})?$/.test(month),bucketFrom=annual?month+'-01-01':dateKey?(shortRange?month:month+'-01'):'';
    const start=bucketFrom?new Date(bucketFrom+'T00:00:00Z'):null;
    const weekEnd=weekly&&start?new Date(start.getTime()+6*86400000).toISOString().slice(0,10):'';
-   const monthEnd=weekly?(weekEnd>comparison.end?comparison.end:weekEnd):daily?bucketFrom:start?new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,0)).toISOString().slice(0,10):'';
+   const monthEnd=annual?month+'-12-31':weekly?(weekEnd>comparison.end?comparison.end:weekEnd):daily?bucketFrom:start?new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,0)).toISOString().slice(0,10):'';
    const bars=labels.map(label=>{
     if(!amounts.has(label))return '<span class="status-empty-slot" aria-hidden="true"></span>';
     const cents=amounts.get(label),height=Math.max(0,Math.min(100,25*cents/axisStep));
-    const href=C.reportUrl(filters,metric,{statusCategory:label,includeRetention:kind==='due',bucketFrom,bucketTo:monthEnd,undated:month==='undated',opening:month==='opening',futureRetention:month==='future_retention'});
-    const detail=(month==='opening'?'Opening Balance · ':month==='future_retention'?'Future Retention · ':month?month+' · ':'')+label+' · '+money(cents/100);
+    const href=C.reportUrl(filters,metric,{statusCategory:label,includeRetention:kind==='due',filters:period,chartScope:true,chartOutside:options.outside,bucketFrom:compare?period?.from:bucketFrom,bucketTo:compare?period?.to:monthEnd,undated:month==='undated',opening:month==='opening',futureRetention:month==='future_retention'||month==='future_open'});
+    const detail=(compare?period.from+' to '+period.to+' · ':month==='opening'?'Before Period · ':month==='future_open'?'After Period · ':month==='future_retention'?'Future Retention · ':month?month+' · ':'')+label+' · '+money(cents/100);
     return '<a class="status-column" href="'+esc(href)+'" title="'+esc(detail)+'" aria-label="'+esc(detail)+'">'
      +'<span class="status-bar" style="--bar-height:'+height+'%;--series-color:'+color(label)+'"></span></a>';
    }).join('');
    return '<div class="status-group"><div class="status-bars">'+bars+'</div>'
-    +(start?'<span class="status-month" title="'+esc(month)+'">'+esc(shortRange?chartDay.format(start):chartMonth.format(start)+(spansYears&&(index===0||start.getUTCMonth()===0)?' '+month.slice(2,4):''))+'</span>':month==='opening'?'<span class="status-month" title="Opening Balance">Opening</span>':month==='future_retention'?'<span class="status-month" title="Future Retention">Future</span>':month==='undated'?'<span class="status-month">Undated</span>':'')+'</div>';
+    +(compare?'<span class="status-month" title="'+esc(period.from+' to '+period.to)+'">'+esc(period.from.slice(0,4))+'</span>':start?'<span class="status-month" title="'+esc(month)+'">'+esc(annual?month:shortRange?chartDay.format(start):chartMonth.format(start)+(spansYears&&(index===0||start.getUTCMonth()===0)?' '+month.slice(2,4):''))+'</span>':month==='opening'?'<span class="status-month" title="Opening Balance">Opening</span>':month==='future_open'?'<span class="status-month" title="After Period">After</span>':month==='future_retention'?'<span class="status-month" title="Future Retention">Future</span>':month==='undated'?'<span class="status-month">Undated</span>':'')+'</div>';
   }).join('');
   panel.innerHTML=legend+'<div class="status-chart-body">'+axis+'<div class="status-groups'+(daily?' status-groups-daily':'')+'" style="--group-count:'+groups.size+'">'
    +groupsHtml+'</div></div><p class="status-chart-value">SAR · Select a column for details</p>';
@@ -145,11 +150,48 @@ function renderStatusCharts(snapshot,filters){
   panel.querySelectorAll('.status-column').forEach(column=>{column.onfocus=show;});
  }
 }
+function shiftChartDate(day,months){
+ const [year,month,date]=day.split('-').map(Number), target=new Date(Date.UTC(year,month-1+months,1));
+ const max=new Date(Date.UTC(target.getUTCFullYear(),target.getUTCMonth()+1,0)).getUTCDate();
+ target.setUTCDate(Math.min(date,max));
+ return target.toISOString().slice(0,10);
+}
+function stepChartDate(day,days){
+ return new Date(Date.parse(day+'T00:00:00Z')+days*86400000).toISOString().slice(0,10);
+}
+function chartRange(f,today){
+ const from=f.from||(f.to?'':f.dueFrom),to=f.to||(f.from?'':f.dueTo);
+ const first=from||(to?stepChartDate(shiftChartDate(to,-3),1):today);
+ return {from:first,to:to||stepChartDate(shiftChartDate(first,3),-1)};
+}
+let chartRequest=0;
+async function loadCharts(base,filters){
+ const token=++chartRequest,summaryRequest=request,mode=el('comparisonMode').value;
+ const today=base.asOf||new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Asia/Riyadh'}).format(new Date());
+ const interval=chartRange(filters,today),compare=mode==='compare',outside=!Object.values(filters).some(Boolean);
+ const periods=compare?[0,-12,-24].map(shift=>({from:shiftChartDate(interval.from,shift),to:shiftChartDate(interval.to,shift)})):[interval];
+ el('comparisonRange').textContent='Loading chart data…';
+ try{
+  const summaries=await Promise.all(periods.map(period=>db.rpc('dashboard_summary_trial_v1',{p_filters:{...filters,...period,comparisonChartScope:true,comparisonChartOutside:outside&&!compare,comparisonMode:compare?'period':mode},p_group_metric:C.metricFor(filters)})));
+  if(token!==chartRequest||summaryRequest!==request)return;
+  for(const summary of summaries)if(summary.error)throw summary.error;
+  const first=summaries[0].data.comparison;
+  const comparison=compare?{granularity:'compare',periods,series:summaries.flatMap((summary,index)=>(summary.data.comparison.series||[]).filter(r=>r.month==='period').map(r=>({...r,month:'period:'+index})))}:{...first,periods};
+  el('comparisonRange').textContent=interval.from+' to '+interval.to;
+  renderStatusCharts({comparison},filters,{outside:outside&&!compare,original:base.comparison});
+ }catch(error){
+  if(token===chartRequest&&summaryRequest===request){
+   el('comparisonRange').textContent='Unable to load charts: '+(error.message||error);
+   for(const id of ['monthlyInvoiceStatus','monthlyDueStatus','monthlyCollectionStatus'])el(id).replaceChildren();
+  }
+ }
+}
 function setBusy(busy){el('refreshButton').disabled=busy;for(const panel of document.querySelectorAll('.trial-results')){panel.hidden=busy;panel.setAttribute('aria-busy',String(busy));}if(busy)el('kpis').textContent='Loading financial summary...';el('dashboardExport').disabled=busy;}
-async function loadSummary(){clearTimeout(timer);const token=++request,start=performance.now();let f;try{f=filters();el('dashboardFilterError').textContent='';}catch(e){setBusy(true);el('refreshButton').disabled=false;el('dashboardFilterError').textContent=e.message;return;}setBusy(true);el('status').textContent='Loading summary...';try{const {data,error}=await db.rpc('dashboard_summary_trial_v1',{p_filters:f,p_group_metric:C.metricFor(f)});if(token!==request)return;if(error)throw error;snapshot=data;syncOptions();renderCards(data,f);renderAlerts(data,f);renderStatusCharts(data,f);sessionStorage.setItem('peDashboardFiltersV2',JSON.stringify(f));history.replaceState(null,'',C.dashboardUrl(f));setBusy(false);el('status').textContent='Loaded in '+((performance.now()-start)/1000).toFixed(2)+' s · '+(data.allPeriods?'All activity dates for matching due dates':f.from||f.to?(f.from||'Beginning')+' to '+(f.to||'No end date'):data.year)+' · Select a KPI or column for report details.';global.PESearchableSelects?.refresh();}catch(e){if(token!==request)return;setBusy(true);el('refreshButton').disabled=false;el('dashboardFilterError').textContent='Unable to load the summary: '+(e.message||e)+'. Refresh the page or open Reports.';el('status').textContent='No stale results are displayed.';}}
+async function loadSummary(){clearTimeout(timer);const token=++request,start=performance.now();let f;try{f=filters();el('dashboardFilterError').textContent='';}catch(e){setBusy(true);el('refreshButton').disabled=false;el('dashboardFilterError').textContent=e.message;return;}setBusy(true);el('status').textContent='Loading summary...';try{const {data,error}=await db.rpc('dashboard_summary_trial_v1',{p_filters:f,p_group_metric:C.metricFor(f)});if(token!==request)return;if(error)throw error;snapshot=data;syncOptions();renderCards(data,f);renderAlerts(data,f);void loadCharts(data,f);sessionStorage.setItem('peDashboardFiltersV2',JSON.stringify(f));history.replaceState(null,'',C.dashboardUrl(f));setBusy(false);el('status').textContent='Loaded in '+((performance.now()-start)/1000).toFixed(2)+' s · '+(data.allPeriods?'All activity dates for matching due dates':f.from||f.to?(f.from||'Beginning')+' to '+(f.to||'No end date'):data.year)+' · Select a KPI or column for report details.';global.PESearchableSelects?.refresh();}catch(e){if(token!==request)return;setBusy(true);el('refreshButton').disabled=false;el('dashboardFilterError').textContent='Unable to load the summary: '+(e.message||e)+'. Refresh the page or open Reports.';el('status').textContent='No stale results are displayed.';}}
 function schedule(e){if(!ready)return;syncOptions(e.target.id);clearTimeout(timer);request++;setBusy(true);timer=setTimeout(loadSummary,160);}
 global.clearFilters=function(){for(const id of Object.values(controls))el(id).value='';syncOptions();loadSummary();};global.openReport=function(){try{location.href=C.reportUrl(filters());}catch(e){el('dashboardFilterError').textContent=e.message;}};global.loadSummary=loadSummary;global.logoutUser=async()=>{const {error}=await db.auth.signOut();if(error){el('dashboardFilterError').textContent=error.message;return;}sessionStorage.clear();location.replace('login.html');};
 for(const id of Object.values(controls))for(const event of ['input','change'])el(id).addEventListener(event,schedule);;
 async function initialize(){try{const raw=new URLSearchParams(location.search).get('state')||sessionStorage.getItem('peDashboardFiltersV2')||sessionStorage.getItem('peSummaryTrialFiltersV1')||sessionStorage.getItem('peDashboardBeforeTrialFiltersV1');if(raw)saved=C.clean(JSON.parse(raw));applySaved();const {data:{session},error}=await db.auth.getSession();if(error||!session){location.replace('login.html');return;}const access=await PEAccess.load(db);sessionStorage.setItem('pe_login_verified','true');el('usersLink').hidden=!access.manager;el('signedInUser').textContent='Signed in: '+(sessionStorage.getItem('pe_full_name')||sessionStorage.getItem('pe_username')||'User');ready=true;await loadSummary();}catch(e){el('dashboardFilterError').textContent=e.message;}}
+el('comparisonMode').addEventListener('change',()=>{if(snapshot)void loadCharts(snapshot,filters());});
 global.PEDashboardSummary={filters,load:loadSummary,get snapshot(){return snapshot;}};initialize();
 })(window);
