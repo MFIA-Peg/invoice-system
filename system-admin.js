@@ -3,22 +3,29 @@
 let catalog={customers:[],departments:[],projects:[],orders:[],links:[]};
 const el=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const actions=['add','edit','delete'];
+const moduleActions=['view','add','edit','delete','review','approve','report'];
+const departmentActions=['add','edit','delete','review','approve'];
+const roleDefaults={data_entry:{mode:'editor',view:true,add:true,edit:true,delete:false,review:false,approve:false,report:false},reviewer:{mode:'editor',view:true,add:false,edit:false,delete:false,review:true,approve:false,report:false},approver:{mode:'editor',view:true,add:false,edit:false,delete:false,review:false,approve:true,report:false},report_viewer:{mode:'viewer',view:true,add:false,edit:false,delete:false,review:false,approve:false,report:true}};
+const moduleNames={customers:'Customers',departments:'Departments',projects:'Projects',orders:'Purchase Orders',invoices:'Invoices',collections:'Collections'};
 let state;
 const customerId=name=>catalog.customers.find(c=>c.name===name)?.id;
 const deptCustomers=id=>catalog.customers.filter(c=>catalog.links.some(l=>Number(l.department_id)===Number(id)&&Number(l.customer_company_id)===Number(c.id)));
 const deptProjects=id=>{const d=catalog.departments.find(d=>Number(d.id)===Number(id));return catalog.projects.filter(p=>p.department===d?.name&&deptCustomers(id).some(c=>c.name===p.company));};
-function newRule(id){return {id:Number(id),add:false,edit:false,delete:false,customers:new Set(deptCustomers(id).map(c=>Number(c.id))),projects:new Set(deptProjects(id).filter(p=>deptCustomers(id).some(c=>c.name===p.company)).map(p=>Number(p.id)))};}
+function newRule(id){const p=roleDefaults[state?.role]||{};return {id:Number(id),add:p.add===true,edit:p.edit===true,delete:p.delete===true,review:p.review===true,approve:p.approve===true,customers:new Set(deptCustomers(id).map(c=>Number(c.id))),projects:new Set(deptProjects(id).filter(p=>deptCustomers(id).some(c=>c.name===p.company)).map(p=>Number(p.id)))};}
 function setup(context){
- state={mode:'editor',viewerType:'departments',selected:new Set(),rules:new Map(),filters:{},legacy:false};
+ state={mode:'editor',role:'custom',viewerType:'departments',selected:new Set(),rules:new Map(),filters:{},modules:{},legacy:false};
  if(!context)return;
  const perm=context.permissions||{},profile=perm.access_profile;
+ state.role=profile?.role||'custom';
+ for(const m of Object.keys(moduleNames)){const value=(perm.module_permissions||{})[m]||{};state.modules[m]=Object.fromEntries(moduleActions.map(a=>[a,value[a]===true]));}
  const writable=Object.values(perm.module_permissions||{}).some(m=>m.add||m.edit||m.delete)||perm.can_add||perm.can_edit||perm.can_delete;
  state.mode=profile?.mode||(writable?'editor':'viewer');state.viewerType=profile?.viewer_type||'departments';state.legacy=!profile;
  const dids=catalog.departments.filter(d=>(context.departmentNames||[]).includes(d.name)).map(d=>Number(d.id));
- const globalFlags=Object.fromEntries(actions.map(a=>[a,Object.values(perm.module_permissions||{}).some(m=>m[a])||perm['can_'+a]===true]));
+ const globalFlags=Object.fromEntries([...actions,'review','approve'].map(a=>[a,Object.values(perm.module_permissions||{}).some(m=>m[a])||perm['can_'+a]===true]));
  for(const id of dids){
   const rule=newRule(id),row=(context.departmentRules||[]).find(r=>Number(r.department_id)===id);
   for(const a of actions)rule[a]=profile?row?.['can_'+a]===true:globalFlags[a];
+  rule.review=profile?row?.can_review===true:globalFlags.review===true;rule.approve=profile?row?.can_approve===true:globalFlags.approve===true;
   const selectedCustomers=profile?(context.pairs||[]).filter(p=>Number(p.department_id)===id).map(p=>Number(p.customer_company_id)):(context.customerIds||[]).map(Number);
   rule.customers=new Set(deptCustomers(id).filter(c=>selectedCustomers.includes(Number(c.id))).map(c=>Number(c.id)));
   rule.projects=new Set(deptProjects(id).filter(p=>(context.projectIds||[]).map(Number).includes(Number(p.id))&&rule.customers.has(Number(customerId(p.company)))).map(p=>Number(p.id)));
@@ -27,14 +34,28 @@ function setup(context){
  state.selected=new Set((state.viewerType==='customers'?context.customerIds:state.viewerType==='projects'?context.projectIds:state.viewerType==='orders'?context.orderIds:dids)||[]);
  state.selected=new Set([...state.selected].map(Number));
 }
-function badges(rule){return actions.map(a=>'<span class="sa-badge '+(rule[a]?'enabled':'')+'">'+(rule[a]?'✓ ':'— ')+a[0].toUpperCase()+a.slice(1)+'</span>').join('');}
+function badges(rule){return departmentActions.map(a=>'<span class="sa-badge '+(rule[a]?'enabled':'')+'">'+(rule[a]?'✓ ':'— ')+a[0].toUpperCase()+a.slice(1)+'</span>').join('');}
 function markup(context){
  setup(context);
- return '<section class="sa-access"><h3>Access profile</h3><label for="accessMode">User type</label><select id="accessMode"><option value="viewer" '+(state.mode==='viewer'?'selected':'')+'>Viewer — Dashboard and Reports only</option><option value="editor" '+(state.mode==='editor'?'selected':'')+'>Editor — Department permission tree</option></select>'+(state.legacy?'<p class="muted">Existing access has been loaded. Save to apply the inherited department rules shown below.</p>':'')+'<div id="accessModeBody"></div></section>';
+ return '<section class="sa-access"><h3>Access profile</h3><label for="accessRole">Permission role</label><select id="accessRole"><option value="custom" '+(state.role==='custom'?'selected':'')+'>Custom permissions</option><option value="data_entry" '+(state.role==='data_entry'?'selected':'')+'>Data entry</option><option value="reviewer" '+(state.role==='reviewer'?'selected':'')+'>Reviewer</option><option value="approver" '+(state.role==='approver'?'selected':'')+'>Approver</option><option value="report_viewer" '+(state.role==='report_viewer'?'selected':'')+'>Reporting</option></select><div id="modulePermissionMatrix"></div><label for="accessMode">Scope type</label><select id="accessMode"><option value="viewer" '+(state.mode==='viewer'?'selected':'')+'>Viewer — Dashboard and Reports only</option><option value="editor" '+(state.mode==='editor'?'selected':'')+'>Editor — Department permission tree</option></select>'+(state.legacy?'<p class="muted">Existing access has been loaded. Save to apply the inherited department rules shown below.</p>':'')+'<div id="accessModeBody"></div></section>';
 }
 function mount(){
- el('accessMode').onchange=()=>{state.mode=el('accessMode').value;renderMode();};
- renderMode();
+ el('accessRole').onchange=()=>{applyRole(el('accessRole').value);renderModuleMatrix();renderMode();};
+ el('accessMode').onchange=()=>{state.role='custom';el('accessRole').value='custom';state.mode=el('accessMode').value;renderMode();};
+ renderModuleMatrix();renderMode();
+}
+function applyRole(role){
+ state.role=role;
+ const preset=roleDefaults[role];
+ if(!preset)return;
+ state.mode=preset.mode;el('accessMode').value=state.mode;
+ for(const m of Object.keys(moduleNames))state.modules[m]=Object.fromEntries(moduleActions.map(a=>[a,preset[a]===true]));
+ for(const rule of state.rules.values())for(const a of departmentActions)rule[a]=preset[a]===true;
+}
+function renderModuleMatrix(){
+ const actionsLabel={view:'View',add:'Enter',edit:'Edit',delete:'Delete',review:'Review',approve:'Approve',report:'Reports'};
+ el('modulePermissionMatrix').innerHTML='<p class="sa-hint">Role presets set a starting point. Permissions are independent for each portal and module; you can adjust this matrix for the selected user.</p><div class="sa-module-matrix"><table class="sa-rules"><thead><tr><th>Module</th>'+moduleActions.map(a=>'<th>'+actionsLabel[a]+'</th>').join('')+'</tr></thead><tbody>'+Object.entries(moduleNames).map(([m,label])=>'<tr><th>'+label+'</th>'+moduleActions.map(a=>'<td><input type="checkbox" data-module="'+m+'" data-action="'+a+'" '+(state.modules[m]?.[a]?'checked':'')+'></td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+ el('modulePermissionMatrix').querySelectorAll('[data-module]').forEach(cb=>cb.onchange=()=>{const m=cb.dataset.module,a=cb.dataset.action;state.modules[m]??={};state.modules[m][a]=cb.checked;if(a!=='view'&&cb.checked)state.modules[m].view=true;if(a==='view'&&!cb.checked)for(const x of moduleActions)if(x!=='view')state.modules[m][x]=false;state.role='custom';el('accessRole').value='custom';renderModuleMatrix();});
 }
 function viewerRows(){return catalog[state.viewerType]||[];}
 function recordLabel(row,type){
@@ -62,7 +83,7 @@ function renderViewer(){
  el('viewerSelectedCount').textContent=state.selected.size+' selected';
 }
 function renderDepartments(){
- el('departmentTreeSelector').innerHTML='<table class="sa-rules"><thead><tr><th>Department</th><th>Add</th><th>Edit</th><th>Delete</th></tr></thead><tbody>'+catalog.departments.map(d=>{const r=state.rules.get(Number(d.id));return '<tr><td><label><input type="checkbox" data-department-id="'+d.id+'" '+(r?'checked':'')+'> '+esc(d.name)+'</label></td>'+actions.map(a=>'<td><input type="checkbox" aria-label="'+esc(d.name)+' '+a+'" data-department-operation="'+a+'" data-department="'+d.id+'" '+(r?.[a]?'checked':'')+' '+(!r?'disabled':'')+'></td>').join('')+'</tr>';}).join('')+'</tbody></table>';
+ el('departmentTreeSelector').innerHTML='<table class="sa-rules"><thead><tr><th>Department</th><th>Add</th><th>Edit</th><th>Delete</th><th>Review</th><th>Approve</th></tr></thead><tbody>'+catalog.departments.map(d=>{const r=state.rules.get(Number(d.id));return '<tr><td><label><input type="checkbox" data-department-id="'+d.id+'" '+(r?'checked':'')+'> '+esc(d.name)+'</label></td>'+departmentActions.map(a=>'<td><input type="checkbox" aria-label="'+esc(d.name)+' '+a+'" data-department-operation="'+a+'" data-department="'+d.id+'" '+(r?.[a]?'checked':'')+' '+(!r?'disabled':'')+'></td>').join('')+'</tr>';}).join('')+'</tbody></table>';
  el('departmentTreeSelector').querySelectorAll('[data-department-id]').forEach(cb=>cb.onchange=()=>{const id=Number(cb.dataset.departmentId);if(cb.checked)state.rules.set(id,newRule(id));else state.rules.delete(id);renderDepartments();renderChildren();});
  el('departmentTreeSelector').querySelectorAll('[data-department-operation]').forEach(cb=>cb.onchange=()=>{const rule=state.rules.get(Number(cb.dataset.department));if(rule){rule[cb.dataset.departmentOperation]=cb.checked;renderChildren();}});
 }
@@ -96,14 +117,14 @@ function payload(){
  let config,add=false,edit=false,remove=false;
  if(state.mode==='viewer'){
   if(!state.selected.size)throw Error('Select at least one monitoring record.');
-  config={mode:'viewer',viewer_type:state.viewerType,selected_ids:[...state.selected].sort((a,b)=>a-b)};
+  config={mode:'viewer',role:state.role,viewer_type:state.viewerType,selected_ids:[...state.selected].sort((a,b)=>a-b),modules:state.modules};
  }else{
   if(!state.rules.size)throw Error('Select at least one department.');
-  config={mode:'editor',departments:[...state.rules.values()].sort((a,b)=>a.id-b.id).map(r=>({department_id:r.id,add:r.add,edit:r.edit,delete:r.delete,customer_ids:[...r.customers].sort((a,b)=>a-b),project_ids:[...r.projects].sort((a,b)=>a-b)}))};
+  config={mode:'editor',role:state.role,modules:state.modules,departments:[...state.rules.values()].sort((a,b)=>a.id-b.id).map(r=>({department_id:r.id,add:r.add,edit:r.edit,delete:r.delete,review:r.review,approve:r.approve,customer_ids:[...r.customers].sort((a,b)=>a-b),project_ids:[...r.projects].sort((a,b)=>a-b)}))};
   add=config.departments.some(r=>r.add);edit=config.departments.some(r=>r.edit);remove=config.departments.some(r=>r.delete);
  }
  const modules=Object.fromEntries(['customers','departments','projects','orders','invoices','collections'].map(m=>[m,{view:true,add,edit,delete:remove}]));
- return {can_view:true,can_add:add,can_edit:edit,can_delete:remove,modules,customer_ids:[],access_tree:config};
+ return {can_view:true,can_add:add,can_edit:edit,can_delete:remove,modules:state.modules,customer_ids:[],access_tree:config};
 }
 global.PEAdminAccess={markup,mount,payload,setCatalog:data=>{catalog=data;}};
 
