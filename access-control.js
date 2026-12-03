@@ -14,7 +14,7 @@ function pageModule(){
 }
 function can(module,action,department){
  if(!state.user_id)return false;if(state.manager===true)return true;
- if(state.mode==='viewer'&&action!=='view')return false;
+ if(state.mode==='viewer'&&!['view','report'].includes(action))return false;
  if(!(state.modules?.[module]?.view===true&&state.modules?.[module]?.[action]===true))return false;
  if(state.tree&&action!=='view'&&department){const rule=(state.department_rules||[]).find(d=>d.name===department);return rule?.[action]===true;}
  return true;
@@ -70,7 +70,7 @@ function apply(){
  });
  if(location.pathname.endsWith('/reports.html')&&state.user_id){
   const tabs=[...document.querySelectorAll('[data-tab]')];
-  for(const tab of tabs){const allowed=can(tab.dataset.tab==='pos'?'orders':tab.dataset.tab,'view');tab.classList.toggle('pe-denied',!allowed);}
+  for(const tab of tabs){const allowed=can(tab.dataset.tab==='pos'?'orders':tab.dataset.tab,'report');tab.classList.toggle('pe-denied',!allowed);}
   const selected=tabs.find(t=>t.classList.contains('active')),requested=new URLSearchParams(location.search).get('report');
   if(!reportInitialized||!selected||selected.classList.contains('pe-denied')){
    const next=(!reportInitialized&&tabs.find(t=>t.dataset.tab===requested&&!t.classList.contains('pe-denied')))||tabs.find(t=>!t.classList.contains('pe-denied'));
