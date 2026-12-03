@@ -14,7 +14,7 @@ function pageModule(){
 }
 function can(module,action,department){
  if(!state.user_id)return false;if(state.manager===true)return true;
- if(state.mode==='viewer'&&!['view','report'].includes(action))return false;
+ if(state.mode==='viewer'&&action!=='view')return false;
  if(!(state.modules?.[module]?.view===true&&state.modules?.[module]?.[action]===true))return false;
  if(state.tree&&action!=='view'&&department){const rule=(state.department_rules||[]).find(d=>d.name===department);return rule?.[action]===true;}
  return true;
@@ -23,7 +23,7 @@ function canCustomer(action,id){if(state.manager)return true;if(id==null||!state
 async function load(client,module=pageModule()){
  if(!loading&&(loadedClient!==client||Date.now()-loadedAt>5000))loading=client.rpc('get_my_module_access').then(r=>{if(r.error)throw r.error;state=r.data||{};if(!state.user_id)throw new Error('An active account with a completed password change is required.');loadedAt=Date.now();loadedClient=client;return state;}).finally(()=>loading=null);
  await loading;
- if((module&&!can(module,'view'))||(location.pathname.endsWith('/reports.html')&&!['customers','departments','projects','orders','invoices','collections'].some(m=>can(m,'report')))||(state.mode==='viewer'&&!['dashboard.html','dashboard-trial.html','reports.html'].includes(location.pathname.split('/').pop()))){document.body.classList.add('pe-access-denied');let banner=document.getElementById('peAccessMessage');if(!banner){banner=document.createElement('div');banner.id='peAccessMessage';banner.setAttribute('role','alert');banner.style.cssText='margin:30px;padding:24px;background:white;border:1px solid #cbd5e1;border-radius:12px';document.body.prepend(banner);}banner.textContent='You do not have permission to open this screen. Contact your Finance Manager.';throw new Error('You do not have View permission for this screen.');}
+ if((module&&!can(module,'view'))||(state.mode==='viewer'&&!['dashboard.html','dashboard-trial.html','reports.html'].includes(location.pathname.split('/').pop()))){document.body.classList.add('pe-access-denied');let banner=document.getElementById('peAccessMessage');if(!banner){banner=document.createElement('div');banner.id='peAccessMessage';banner.setAttribute('role','alert');banner.style.cssText='margin:30px;padding:24px;background:white;border:1px solid #cbd5e1;border-radius:12px';document.body.prepend(banner);}banner.textContent='You do not have permission to open this screen. Contact your Finance Manager.';throw new Error('You do not have View permission for this screen.');}
  document.body.classList.remove('pe-access-denied');document.getElementById('peAccessMessage')?.remove();document.dispatchEvent(new Event('pe-access-ready'));schedule();return state;
 }
 async function requirePermission(client,module,action,department){
@@ -70,7 +70,7 @@ function apply(){
  });
  if(location.pathname.endsWith('/reports.html')&&state.user_id){
   const tabs=[...document.querySelectorAll('[data-tab]')];
-  for(const tab of tabs){const allowed=can(tab.dataset.tab==='pos'?'orders':tab.dataset.tab,'report');tab.classList.toggle('pe-denied',!allowed);}
+  for(const tab of tabs){const allowed=can(tab.dataset.tab==='pos'?'orders':tab.dataset.tab,'view');tab.classList.toggle('pe-denied',!allowed);}
   const selected=tabs.find(t=>t.classList.contains('active')),requested=new URLSearchParams(location.search).get('report');
   if(!reportInitialized||!selected||selected.classList.contains('pe-denied')){
    const next=(!reportInitialized&&tabs.find(t=>t.dataset.tab===requested&&!t.classList.contains('pe-denied')))||tabs.find(t=>!t.classList.contains('pe-denied'));
