@@ -328,7 +328,7 @@ begin
       'rows',coalesce((select jsonb_agg(to_jsonb(r) order by event_date nulls last,invoice_no,category)
         from (
           select id,invoice_no,po_no,order_id,event_date,category,rounded_amount as amount
-          from comparison_rows where kind=p_filters->>'comparisonKind' and (category=p_filters->>'comparisonCategory'
+          from comparison_rows where kind=p_filters->>'comparisonKind' and (p_filters->>'comparisonCategory'='All statuses' or category=p_filters->>'comparisonCategory'
             or (kind='due' and is_retention and p_filters->>'comparisonCategory'='Retained')
             or (kind='due' and is_retention and p_filters->>'comparisonIncludeRetention'='true'
               and category='Retention '||(p_filters->>'comparisonCategory')))

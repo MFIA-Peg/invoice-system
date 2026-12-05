@@ -83,8 +83,10 @@ function renderTotalsRing(panel,family,amounts,filters){
  }).join('');
  panel.innerHTML='<div class="total-ring"><svg viewBox="0 0 120 120" aria-label="'+esc(family.name+' total '+money(total/100))+'">'
   +'<circle cx="60" cy="60" r="'+radius+'" stroke="#e2e8f0"/>'+segments
+  +'<a class="total-ring-drill" href="'+esc(C.reportUrl(filters,family.name+' Status Comparison',{statusCategory:'All statuses'}))+'" aria-label="'+esc('View '+family.name.toLowerCase()+' total details: '+money(total/100))+'">'
+  +'<circle class="total-ring-hit" cx="60" cy="60" r="32" fill="transparent" stroke="none"/>'
   +'<text x="60" y="60" class="total-ring-center">'+esc(chartNumber.format(total/100))+'</text>'
-  +'<text x="60" y="72" class="total-ring-unit">SAR</text></svg><ul class="total-ring-legend">'+legend+'</ul></div>';
+  +'<text x="60" y="72" class="total-ring-unit">SAR</text></a></svg><ul class="total-ring-legend">'+legend+'</ul></div>';
 }
 function renderStatusCharts(snapshot,filters,options={}){
  const comparison=snapshot.comparison||{},series=comparison.series||[], daily=comparison.granularity==='day',weekly=comparison.granularity==='week',yearly=comparison.granularity==='year',compare=comparison.granularity==='compare',shortRange=daily||weekly;
