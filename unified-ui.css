@@ -68,3 +68,6 @@ table.pe-register .invoice-drill,table.pe-register .project-drill,table.pe-regis
 @media(max-width:700px){.invoice-entry-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .pe-total-strip{display:flex!important;flex-wrap:nowrap;gap:8px;overflow-x:auto;margin-bottom:16px}.pe-total-strip>.kpis{display:contents!important}.pe-total-strip .kpi{flex:1 0 110px;min-width:110px;padding:10px}.pe-total-strip .kpi .value{font-size:18px!important}.pe-total-strip .kpi .label{font-size:11px!important}.sa-merge-counts{display:flex!important;flex-wrap:nowrap;overflow-x:auto}.sa-merge-counts>div{flex:1 0 110px}
+
+/* Amounts use a single currency label per column. */
+th[data-sar-column]::after{content:" (SAR)";white-space:nowrap;font-size:.88em;font-weight:600}

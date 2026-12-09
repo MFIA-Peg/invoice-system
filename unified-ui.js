@@ -31,7 +31,45 @@ function iconify(element){
  element.title=text;element.setAttribute('aria-label',text);element.classList.add('pe-icon-action');element.innerHTML=icon(key);
 }
 let observer;
+const moneyHeader=/\b(amount|balance|value|billing|invoiced|collected|collections|vat|amortised|amortized|amortisation|amortization|payable|receivables|paid|cost|retention|overdue|not yet due|net due|advance)\b/i;
+const nonMoneyHeader=/%|\b(?:percent(?:age)?|rate|date|days?|status|type|count|basis|applicable|number|ratio|bucket)\b/i;
+const sarToken=/SAR|ر\.\s*س\.?|⃁/i;
+function inferCurrency(cell){
+ if(cell.dataset.sarValue)return true;
+ const clean=cell.textContent.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'');
+ if(!sarToken.test(clean)||!/^\s*[-+()\s]*(?:SAR|ر\.\s*س\.?|⃁)?\s*[\d٠-٩][\d٠-٩.,٬٫\s]*\s*(?:SAR|ر\.\s*س\.?|⃁)?\s*\)?\s*$/i.test(clean))return false;
+ const nodes=document.createTreeWalker(cell,NodeFilter.SHOW_TEXT);
+ while(nodes.nextNode()){
+  const node=nodes.currentNode;
+  if(sarToken.test(node.data))node.data=node.data.replace(sarToken,'').replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim();
+ }
+ cell.dataset.sarValue='true';
+ return true;
+}
+function currencyColumns(table){
+ const headerRow=table.tHead?.rows[0]||[...table.rows].find(row=>[...row.cells].some(cell=>cell.tagName==='TH'));
+ if(!headerRow)return;
+ const headers=[...headerRow.cells],currency=new Set(),numeric=new Set();
+ for(const row of table.rows){
+  if(row===headerRow||row.parentElement===table.tHead)continue;
+  let index=0;
+  for(const cell of row.cells){
+   if(cell.closest('table')!==table||cell.querySelector('table')){index+=cell.colSpan;continue;}
+   if(cell.colSpan===1){
+    if(cell.matches('.num,.pe-number')&&/\d/.test(cell.textContent))numeric.add(index);
+    if(inferCurrency(cell))currency.add(index);
+   }
+   index+=cell.colSpan;
+  }
+ }
+ headers.forEach((header,index)=>{
+  const label=header.textContent.trim(),marked=sarToken.test(label);
+  const isMoney=currency.has(index)||(numeric.has(index)&&moneyHeader.test(label)&&!nonMoneyHeader.test(label));
+  header.toggleAttribute('data-sar-column',isMoney&&!marked);
+ });
+}
 function alignTable(table){
+ currencyColumns(table);
  const headers=Array.from(table.tHead?.rows[0]?.cells||[]);
  if(!headers.length)return;
  const numeric=new Set();
@@ -75,9 +113,6 @@ function enhance(){
   const signature=table.clientWidth+'|'+table.rows.length+'|'+headers.map(h=>h.textContent).join('|')+'|'+numbers.map(c=>c.textContent).join('|');
   if(tableSizes.get(table)===signature)return;
   table.querySelectorAll('th,td').forEach(cell=>{if(cell.style.width)cell.style.width='';});
-  numbers.forEach(cell=>{
-   if(!cell.children.length&&/SAR/.test(cell.textContent)){cell.title=cell.textContent;cell.textContent=cell.textContent.replace(/SAR/g,'').trim();}
-  });
   // Read geometry together, then write all font sizes. Never alternate a
   // numeric-cell style change with scrollWidth/clientWidth layout reads.
   const widths=headers.map(h=>h.getBoundingClientRect().width);
