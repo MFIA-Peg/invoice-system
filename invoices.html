@@ -38,7 +38,7 @@ button,.btn{border:0;border-radius:8px;padding:9px 13px;background:var(--blue);c
 }
 </style>
 <script src="annual-analytics.js?v=20261130verification1"></script>
-<script src="advance-payments.js?v=20261124seven1"></script>
+<script src="advance-payments.js?v=20261222paged"></script>
 
 <link rel="stylesheet" href="workspace-layout.css?v=20261117b">
 <script src="workspace-ui.js?v=20261125r56"></script>
@@ -107,7 +107,7 @@ button,.btn{border:0;border-radius:8px;padding:9px 13px;background:var(--blue);c
 #tableWrap td.num{font-size:9px!important;white-space:nowrap!important;font-variant-numeric:tabular-nums}
 #tableWrap col{width:auto!important}#tableWrap col:last-child{width:120px!important}
 #tableWrap th{font-size:10px!important}#registerPager{display:flex;align-items:center;justify-content:center;gap:12px;padding:12px}
-#registerPager button{min-width:36px;padding:7px 10px}
+#registerPager button{min-width:36px;padding:7px 10px}.pe-kpi-selected{outline:2px solid #2563eb;outline-offset:-2px;background:#eff6ff!important}.kpi[role=button]:focus-visible{outline:3px solid #60a5fa}
 </style><script src="entry-dialog.js?v=20261130invoice2" defer></script>
 <style>@media screen{#tableWrap table th,#tableWrap table td,#tableWrap table td.num{width:auto!important}#tableWrap tr>:nth-child(5){white-space:normal!important}#tableWrap tr>:nth-child(6){white-space:normal!important}#tableWrap tr>:nth-child(7),#tableWrap tr>:nth-child(8){white-space:nowrap;font-size:10px}#tableWrap td.num{font-size:clamp(8px,.65vw,11px)}#tableWrap tr>:nth-child(18){white-space:normal!important}#tableWrap tr>:nth-child(19){white-space:nowrap}}</style><link rel="stylesheet" href="access-date-filters.css?v=20261125dates1"><script src="access-date-filters.js?v=20261125dates1" defer></script><script>if(new URLSearchParams(location.search).has("payments_invoice"))document.documentElement.classList.add("pe-payments-route");</script><style>.pe-payments-route body>main,.pe-payments-route #pe-global-nav,.pe-payments-route body>.nav{display:none!important}.pe-payments-route #receivedPayments{width:min(1000px,96vw);max-height:88vh}</style></head>
 <body>
@@ -117,21 +117,21 @@ button,.btn{border:0;border-radius:8px;padding:9px 13px;background:var(--blue);c
 <div id="errorBox" class="error" role="alert"></div>
 <section class="panel"><div class="panelhead"><div><h2>Invoice Financial Summary</h2><div class="muted">Totals include open and closed records. Pending Approval ignores the period; Draft includes invoice dates through today.</div></div></div><div class="kpis" id="kpis"><div class="muted">Loading invoices...</div></div></section>
 
-<section class="panel"><div class="panelhead"><div><h2>Find Invoices</h2><div class="muted">Type in the fields to filter instantly. Dates are based on approval/start date and due date.</div></div><button class="secondary" id="clear" title="Clear Filters" aria-label="Clear Filters">⟲</button></div>
+<section class="panel"><div class="panelhead"><div><h2>Find Invoices</h2><div class="muted">Search and filters run on the server; only the requested page is loaded. Dates are based on approval/start date and due date.</div></div><button class="secondary" id="clear" title="Clear Filters" aria-label="Clear Filters">⟲</button></div>
 <div class="filters">
 <div class="field"><label for="search">Search</label><input id="search" type="search" placeholder="Invoice no., description, PO"></div>
-<div class="field"><label for="company">Customer / Company</label><select id="company" data-filter-source="companyOptions" aria-label="Customer / Company"><option value="">All</option></select><datalist id="companyOptions"></datalist></div>
-<div class="field"><label for="department">Department</label><select id="department" data-filter-source="departmentOptions" aria-label="Department"><option value="">All</option></select><datalist id="departmentOptions"></datalist></div>
-<div class="field"><label for="project">Project</label><select id="project" data-filter-source="projectOptions" aria-label="Project"><option value="">All</option></select><datalist id="projectOptions"></datalist></div>
-<div class="field"><label for="po">Purchase Order</label><select id="po" data-filter-source="poOptions" aria-label="Purchase Order"><option value="">All</option></select><datalist id="poOptions"></datalist></div>
+<div class="field"><label for="company">Customer / Company</label><input type="search" id="company" list="companyOptions" aria-label="Customer / Company" placeholder="All / type to search" autocomplete="off"><datalist id="companyOptions"></datalist></div>
+<div class="field"><label for="department">Department</label><input type="search" id="department" list="departmentOptions" aria-label="Department" placeholder="All / type to search" autocomplete="off"><datalist id="departmentOptions"></datalist></div>
+<div class="field"><label for="project">Project</label><input type="search" id="project" list="projectOptions" aria-label="Project" placeholder="All / type to search" autocomplete="off"><datalist id="projectOptions"></datalist></div>
+<div class="field"><label for="po">Purchase Order</label><input type="search" id="po" list="poOptions" aria-label="Purchase Order" placeholder="All / type to search" autocomplete="off"><datalist id="poOptions"></datalist></div>
 <div class="field"><label for="dateFrom">Period From</label><input id="dateFrom" type="date"></div>
 <div class="field"><label for="dateTo">Period To</label><input id="dateTo" type="date"></div>
 <div class="field"><label for="dueFrom">Table Due Date From</label><input id="dueFrom" type="date"></div>
 <div class="field"><label for="dueTo">Table Due Date To</label><input id="dueTo" type="date"></div>
-<div class="field"><label for="invoiceState">Invoice Status</label><select id="invoiceState" aria-label="Invoice Status"><option value="">All</option></select></div>
+<div class="field"><label for="invoiceState">Invoice Status</label><input type="search" id="invoiceState" list="invoiceStateOptions" aria-label="Invoice Status" placeholder="All / type to search" autocomplete="off"><datalist id="invoiceStateOptions"></datalist></div>
 <div class="field"><label for="status">Payment Status</label><select id="status" data-filter-source="statusOptions" aria-label="Payment Status"><option value="">All</option></select><datalist id="statusOptions"></datalist></div>
 </div></section>
-<section class="panel"><div class="panelhead"><div><h2>Invoice Register</h2><div class="muted" id="resultCount">Loading records...</div></div></div><div class="tablewrap" id="tableWrap"><div class="empty">Loading invoices...</div></div><div class="footer"><span>Read source: invoice_details_with_retention · Edit source: invoices.</span><span>Currency: SAR</span></div></section>
+<section class="panel"><div class="panelhead"><div><h2>Invoice Register</h2><div class="muted" id="resultCount">Loading records...</div></div></div><div class="tablewrap" id="tableWrap"><div class="empty">Loading invoices...</div></div><div class="footer"><span>Server-paged invoice register · Edit source: invoices.</span><span>Currency: SAR</span></div></section>
 </main>
 <dialog id="receivedPayments" aria-labelledby="receivedPaymentsTitle"><div class="panelhead"><h2 id="receivedPaymentsTitle">Received Payments</h2><button type="button" id="closeReceivedPayments">Close</button></div><div id="paymentStatusMessage" role="status" aria-live="polite"></div><div class="actions"><button type="button" id="addReceivedPayment" class="invoice-icon-action" title="Add Payment" aria-label="Add Payment" hidden>＋</button></div><form id="receivedPaymentForm" hidden><h3 id="paymentFormTitle">Add Payment</h3><div class="payment-form-grid"><div class="field"><label for="rpKind">Payment Type</label><select id="rpKind"><option value="invoice">Invoice Payment</option><option value="retention">Retention Payment</option></select><label for="rpDate">Payment date</label><input id="rpDate" type="date" required></div><div class="field"><label for="rpAmount">Amount (SAR)</label><input id="rpAmount" type="number" min="0.01" step="0.01" required></div><div class="field"><label for="rpMethod">Payment method</label><input id="rpMethod" value="Bank Transfer" required></div><div class="field"><label for="rpReference">Reference</label><input id="rpReference"></div></div><div class="field"><label for="rpNotes">Notes</label><textarea id="rpNotes" rows="2"></textarea></div><div class="actions"><button type="submit" id="saveReceivedPayment" title="Save Payment" aria-label="Save Payment">✓</button><button type="button" id="cancelReceivedPayment" title="Cancel" aria-label="Cancel">×</button></div></form><div id="receivedPaymentsContent"></div></dialog>
 <dialog id="invoiceHistory" aria-labelledby="invoiceHistoryTitle"><div class="panelhead"><h2 id="invoiceHistoryTitle">Invoice comments</h2><button type="button" id="closeHistory">Close</button></div><div class="field"><label for="invoiceComment">New comment</label><textarea id="invoiceComment" rows="4" placeholder="Write a comment… saved automatically after you stop typing." style="width:100%;resize:vertical;box-sizing:border-box;padding:10px"></textarea></div><div id="invoiceCommentStatus" role="status" aria-live="polite"></div><div class="actions" style="margin:10px 0"><button type="button" id="newInvoiceComment">New comment</button><button type="button" id="retryInvoiceComment" hidden>Retry saving</button></div><div id="invoiceHistoryContent" aria-live="polite"></div></dialog>
@@ -176,12 +176,13 @@ const tableMoney=v=>new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maxim
 const dateOnly=s=>s?String(s).slice(0,10):'';
 const displayDate=s=>{const d=dateOnly(s);return /^\d{4}-\d{2}-\d{2}$/.test(d)?d.slice(5,7)+'/'+d.slice(8,10)+'/'+d.slice(0,4):'';};
 const today=()=>new Date().toISOString().slice(0,10);
-function invoiceVat(x){return PEAnnual.metrics(x,PEAnnual.orderFor(x)).vat}
-function invoiceGross(x){return PEAnnual.metrics(x,PEAnnual.orderFor(x)).total}
-function invoiceBalance(x){return PEAnnual.metrics(x,PEAnnual.orderFor(x)).balance}
-function invoiceRetention(x){return PEAnnual.metrics(x,PEAnnual.orderFor(x)).retention}
-function invoiceSettled(x){return PEAnnual.metrics(x,PEAnnual.orderFor(x)).collected}
+function invoiceVat(x){return x.vat_amount??PEAnnual.metrics(x).vat}
+function invoiceGross(x){return x.register_status!==undefined?num(x.invoice_total):PEAnnual.metrics(x).total}
+function invoiceBalance(x){return x.register_status!==undefined?num(x.balance):PEAnnual.metrics(x).balance}
+function invoiceRetention(x){return x.register_status!==undefined?num(x.retention_balance):PEAnnual.metrics(x).retention}
+function invoiceSettled(x){return x.register_status!==undefined?num(x.collected):PEAnnual.metrics(x).collected}
 function invoiceStatus(x){
+ if(x.register_status!==undefined)return x.register_status;
  if(PEAnnual.isBadDebt(x))return 'Bad Debit';
  const m=PEAnnual.metrics(x,PEAnnual.orderFor(x));
  if(m.payableTotal>0&&m.remaining<=.005)return 'Paid';
@@ -201,65 +202,80 @@ async function checkSession(){
  commentAuthor=p.full_name||p.username||'';
  sessionStorage.setItem('pe_user_role',p.role||'');$('signedInUser').textContent=`${p.full_name||p.username||'User'} · ${p.role||''}`;$('usersLink').hidden=String(p.role||'').toLowerCase()!=='finance_manager';return true;
 }
-async function fetchRows(table,columns='*',orderBy='id'){
- let rows=[],from=0;
- while(true){let query=db.from(table).select(columns);if(orderBy)query=query.order(orderBy);const {data,error}=await query.range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;from+=1000;if(from>100000)throw new Error('Record limit exceeded');}
- return rows;
-}
 function setOptions(id,values){const list=$(id+'Options');if(!list)return;const vals=[...new Set(values.filter(v=>v!==null&&v!==undefined&&String(v).trim()!=='').map(String))].sort((a,b)=>a.localeCompare(b));list.innerHTML=vals.map(v=>`<option value="${esc(v)}"></option>`).join('')}
-let registerPage=1,preparedRegisterData;
-function renderRegisterPager(){
- const pages=Math.max(1,Math.ceil(filtered.length/50));registerPage=Math.min(registerPage,pages);
- let host=$('registerPager');if(!host){host=document.createElement('nav');host.id='registerPager';host.setAttribute('aria-label','Register pages');$('tableWrap').after(host);}
- host.innerHTML='<button type="button" id="registerPrev" aria-label="Previous page" '+(registerPage===1?'disabled':'')+'>‹</button><span>Page '+registerPage+' of '+pages+' · '+filtered.length+' records</span><button type="button" id="registerNext" aria-label="Next page" '+(registerPage===pages?'disabled':'')+'>›</button>';
- $('registerPrev').onclick=()=>{registerPage--;render();};$('registerNext').onclick=()=>{registerPage++;render();};
+const lookupKinds={company:'company',department:'department',project:'project',po:'po',invoiceState:'state'};
+const lookupSeq={},lookupTimers={};
+async function lookup(id){
+ const token=lookupSeq[id]=(lookupSeq[id]||0)+1;
+ const {data,error}=await db.rpc('invoice_register_lookup_v1',{p_kind:lookupKinds[id],p_search:$(id).value.trim()});
+ if(token!==lookupSeq[id])return;if(error){setOptions(id,[]);return;}setOptions(id,Array.isArray(data)?data:[]);
 }
-function prepareRegisterData(){
- if(!preparedRegisterData){
-  const invoiceRequest=fetchRows('invoice_details_with_retention','*',null);
-  preparedRegisterData=Promise.all([PEAnnual.load(db,{invoices:invoiceRequest}),invoiceRequest]).then(([,invoices])=>({...PEAnnual.records(),invoices}));
- }
- return preparedRegisterData;
+let registerPage=1,cursors=[null],registerResult=null,registerRequest=0,filterTimer=null,registerReady=false,filterKey='',summaryToken=0;
+const readFilters=()=>({search:$('search').value.trim(),company:$('company').value.trim(),department:$('department').value.trim(),project:$('project').value.trim(),po:$('po').value.trim(),payment:$('status').value.trim(),state:$('invoiceState').value.trim(),from:$('dateFrom').value,to:$('dateTo').value,dueFrom:$('dueFrom').value,dueTo:$('dueTo').value,closed:new URLSearchParams(location.search).get('view')==='closed',focus:PEKPIFilter.active()?.label||''});
+async function requestPage(filters,after,summary=false,limit=50,summaryOnly=false){
+ const {data,error}=await db.rpc('invoice_register_page_v1',{p_filters:filters,p_after:after,p_limit:limit,p_summary:summary,p_summary_only:summaryOnly});
+ if(error)throw error;if(!data||!Array.isArray(data.records)||data.records.length>limit||(summary&&!Number.isFinite(Number(data.count))))throw Error('Invalid server register response');
+ return data;
+}
+function renderRegisterPager(){
+ let host=$('registerPager');if(!host){host=document.createElement('nav');host.id='registerPager';host.setAttribute('aria-label','Register pages');$('tableWrap').after(host);}
+ host.innerHTML='<button type="button" id="registerPrev" aria-label="Previous page" '+(registerPage===1?'disabled':'')+'>‹</button><span>Page '+registerPage+' · '+(registerResult?.count==null?'calculating count…':Number(registerResult.count)+' matching records')+'</span><button type="button" id="registerNext" aria-label="Next page" '+(registerResult?.next==null?'disabled':'')+'>›</button>';
+ $('registerPrev').onclick=()=>{if(registerPage>1){registerPage--;void loadPage();}};
+ $('registerNext').onclick=()=>{if(registerResult?.next!=null){cursors[registerPage]=registerResult.next;registerPage++;void loadPage();}};
+}
+function relatedFor(x){return {company:x.company||'Unassigned',department:x.department||'Unassigned'};}
+function renderCount(){const count=registerResult?.count;$('resultCount').textContent='Showing '+filtered.length+' invoices'+(count==null?' · calculating matching count…':' of '+Number(count)+' matching invoices')+' · Page '+registerPage;}
+async function loadSummary(filters,key){
+ const token=++summaryToken;
+ try{const data=await requestPage(filters,null,true,1,true);if(token!==summaryToken||key!==filterKey||!registerResult)return;
+ registerResult={...registerResult,count:data.count,summary:data.summary,periodFrom:data.periodFrom,periodTo:data.periodTo,reportDate:data.reportDate,retentionAsOf:data.retentionAsOf,today:data.today};
+ renderServerCards();if($('registerPager')){renderRegisterPager();renderCount();}
+ }catch(err){if(token===summaryToken&&key===filterKey)$('kpis').textContent='Unable to calculate summary: '+(err.message||err);}
 }
 
-async function loadAll(){
- await PEAccess.load(db);
- $('openCreate').disabled=true;$('refresh').disabled=true;$('refresh').textContent='⋯';showError('');
+async function loadPage(){
+ const token=++registerRequest;const filters=readFilters(),key=JSON.stringify(filters);if(key!==filterKey){filterKey=key;registerResult=null;summaryToken++;}
+ $('openCreate').disabled=true;$('refresh').disabled=true;$('refresh').textContent='⋯';$('export').disabled=true;showError('');
+ $('tableWrap').innerHTML='<div class="empty">Loading invoices…</div>';$('kpis').textContent='Loading financial summary…';$('registerPager')?.remove();
  try{
- const {invoices:iv,projects:p,orders:po}=await prepareRegisterData();
-  allInvoices=iv;projects=p;pos=po;$('openCreate').disabled=false;populateFilters();applyFilters();
- }catch(e){showError('Unable to load invoices: '+(e.message||e));$('tableWrap').innerHTML='<div class="empty">Could not load invoice data. Check database permissions and view availability.</div>'}
- finally{preparedRegisterData=null;$('refresh').disabled=false;$('refresh').textContent='↻'}
+  const result=await requestPage(filters,cursors[registerPage-1]??null,false);
+  if(token!==registerRequest)return;
+  registerResult={...registerResult,records:result.records,next:result.next,count:result.count??registerResult?.count??null,summary:registerResult?.summary??null};filtered=result.records.map(row=>({...row,project_name:row.display_project??row.project_name}));allInvoices=filtered;
+  render();$('openCreate').disabled=false;$('export').disabled=false;if(!registerResult.summary&&registerPage===1)void loadSummary(filters,key);
+ }catch(e){if(token!==registerRequest)return;filtered=[];allInvoices=[];registerResult=null;showError('Unable to load invoices: '+(e.message||e));$('tableWrap').innerHTML='<div class="empty">Could not load invoice data. Check database permissions.</div>';$('kpis').textContent='Summary unavailable.';}
+ finally{if(token===registerRequest){$('refresh').disabled=false;$('refresh').textContent='↻';}}
 }
-function populateFilters(){
- setOptions('company',[...projects.map(x=>x.company),...pos.map(x=>x.company),...allInvoices.map(x=>relatedFor(x).company)]);
- setOptions('department',[...projects.map(x=>x.department),...pos.map(x=>x.department),...allInvoices.map(x=>relatedFor(x).department)]);
- setOptions('project',[...projects.map(x=>x.project_name),...allInvoices.map(x=>x.project_name)]);
- setOptions('po',[...pos.map(x=>x.po_no),...allInvoices.map(x=>x.po_no)]);
- setOptions('status',allInvoices.map(invoiceStatus));
- const oldState=$('invoiceState').value;
- $('invoiceState').innerHTML='<option value="">All</option>'+[...new Set([...allInvoices.map(x=>PEAnnual.isBadDebt(x)?'Bad Debit':String(x.status||'').trim()).filter(Boolean),'Bad Debit'])].sort().map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('');
- $('invoiceState').value=oldState;
+async function loadAll(){
+ await PEAccess.load(db);registerReady=true;registerPage=1;cursors=[null];registerResult=null;summaryToken++;
+ setOptions('status',['Bad Debit','Paid','Overdue','Partially Paid','Unpaid','Retention Only']);window.PESearchableSelects?.refresh();
+ // Lookup requests are only made when the user opens or types into a filter.
+ return loadPage();
 }
-function relatedFor(x){
- const pr=projects.find(p=>String(p.id)===String(x.project_id))||projects.find(p=>p.project_name===x.project_name);
- const po=pos.find(p=>String(p.po_no)===String(x.po_no));
- return {pr,po,company:x.company||po?.company||pr?.company||'Unassigned',department:x.department||po?.department||pr?.department||'Unassigned'};
+function applyFilters(){if(!registerReady)return;registerPage=1;cursors=[null];registerResult=null;summaryToken++;clearTimeout(filterTimer);registerRequest++;$('tableWrap').innerHTML='<div class="empty">Searching invoices…</div>';$('registerPager')?.remove();$('export').disabled=true;filterTimer=setTimeout(()=>void loadPage(),200);}
+for(const id of Object.keys(lookupKinds)){
+ $(id).addEventListener('focus',()=>void lookup(id));
+ $(id).addEventListener('input',()=>{clearTimeout(lookupTimers[id]);lookupTimers[id]=setTimeout(()=>void lookup(id),250);});
 }
-let peKpiBase=[],peKpiScope={};
-function applyFilters(){
- registerPage=1;
- const q=$('search').value.trim().toLowerCase(),c=$('company').value.trim(),d=$('department').value.trim(),p=$('project').value.trim(),po=$('po').value.trim(),payment=$('status').value.trim(),state=$('invoiceState').value.trim();
- const from=$('dateFrom').value,to=$('dateTo').value,dueFrom=$('dueFrom').value,dueTo=$('dueTo').value;
- const exact=(a,b)=>!b||String(a||'').toLowerCase()===b.toLowerCase();
- const dimension=x=>{const r=relatedFor(x);return exact(r.company,c)&&exact(r.department,d)&&exact(x.project_name,p)&&exact(x.po_no,po)&&exact(invoiceStatus(x),payment)&&exact(PEAnnual.isBadDebt(x)?'Bad Debit':x.status,state)&&(!q||[x.invoice_no,x.po_no,x.project_name,x.description,x.status,invoiceStatus(x),r.company,r.department].join(' ').toLowerCase().includes(q));};
- peKpiBase=allInvoices.filter(dimension);
- const linkedIds=new Set(peKpiBase.map(i=>String(PEAnnual.orderFor(i)?.id)));
- const advanceOrders=pos.filter(x=>exact(x.company,c)&&exact(x.department,d)&&exact(x.project_name,p)&&exact(x.po_no,po)&&(!(payment||state)||linkedIds.has(String(x.id)))&&(!q||linkedIds.has(String(x.id))||[x.po_no,x.project_name,x.company,x.department,x.notes].join(' ').toLowerCase().includes(q)));
- peKpiScope={profile:'invoices',periodFrom:from||dueFrom,periodTo:to||dueTo,retentionPeriodFrom:from,retentionPeriodTo:to,invoiceDueFrom:dueFrom,invoiceDueTo:dueTo,invoiceIds:peKpiBase.map(i=>i.id),advancePoIds:advanceOrders.map(x=>x.id),advanceScopeIndependent:true};
- if(PEKPIFilter.active())filtered=PEKPIFilter.filter(peKpiBase,'invoice',peKpiScope);
- else filtered=peKpiBase.filter(x=>{if(!PEWorkspace.matches('invoice',x))return false;const date=dateOnly(x.approval_date||x.start_date),due=dateOnly(x.due_date);return (!from||date&&date>=from)&&(!to||date&&date<=to)&&(!dueFrom||due&&due>=dueFrom)&&(!dueTo||due&&due<=dueTo);});
- render();
+function renderServerCards(){
+ const s=registerResult?.summary;if(!s){$('kpis').textContent='Calculating financial summary…';return;}
+ const v=(key,i=0)=>Number(s[key]?.[i]||0);
+ const period=[registerResult.periodFrom||'Beginning',registerResult.periodTo||'No end date'].join(' to ');
+ const rows=[
+ ['Billing Incl VAT','billed',period+' · Approval date','Ex VAT '+money(v('billed',2))+' · VAT '+money(v('billed',3))],
+ ['Collections','collections',period+' · Collection date · excludes advances',''],
+ ['Advances Received','advances',period+' · Payment date',v('advances',2)?v('advances',2)+' undated payments excluded':''],
+ ['Net Collectible','collectible',period+' · Due date · excludes retention and allocated advances',''],
+ ['Pending Approval','pending','Current waiting invoices · all dates',''],
+ ['Retention','retention','Retention due date · open balance as of '+registerResult.retentionAsOf,'Overdue Retention '+money(v('retention',2))+(v('retention',3)?' · '+v('retention',3)+' missing retention due dates':'')],
+ ['Draft','draft','Invoice date through '+registerResult.today+' · ignores period',v('draft',2)?v('draft',2)+' undated draft invoices excluded':''],
+ ['Overdue to Report Date','overdue','Current unpaid balance · due before '+registerResult.reportDate,'Includes previous years; excludes retention']
+ ];
+ $('kpis').style.setProperty('--kpi-columns','4');
+ $('kpis').innerHTML=rows.map(([label,key,basis,detail])=>`<article class="kpi" role="button" tabindex="0" aria-pressed="${PEKPIFilter.active()?.label===label}"><div class="label">${esc(label)}</div><div class="value">${esc(money(v(key)))}</div>${detail?'<div class="pe-billing-split">'+esc(detail)+'</div>':''}<div class="sub">${esc(basis)}<br><span class="pe-invoice-count">${v(key,1)} ${key==='advances'?'payments':'invoices'}</span></div></article>`).join('');
+ const active=PEKPIFilter.active()?.label;
+ $('kpis').querySelectorAll('.kpi').forEach((el,i)=>{const label=rows[i][0],go=()=>{const focus=active===label?null:label;PEKPIFilter.set(focus,'invoices');if(focus==='Advances Received'&&PEAccess.can('collections','view'))void PEAdvancePayments.open({registerFilters:readFilters()});};el.onclick=go;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}};el.style.cursor='pointer';el.classList.toggle('pe-kpi-selected',active===label);});
+ let bar=$('peKpiFilterBar');if(!bar){bar=document.createElement('div');bar.id='peKpiFilterBar';$('kpis').before(bar);}
+ bar.hidden=!active;bar.textContent=active?'Filter: '+active+' ':'';if(active){const b=document.createElement('button');b.type='button';b.textContent='×';b.setAttribute('aria-label','Clear total filter');b.onclick=()=>PEKPIFilter.clear();bar.append(b);}
 }
 function registerRecordLinks(type,row){
  const params=new URLSearchParams({record:type});
@@ -272,16 +288,13 @@ function registerRecordLinks(type,row){
 
 function render(){
  renderRegisterPager();
- const a=filtered,sum=f=>a.reduce((s,x)=>s+f(x),0);
- const values={ex:sum(x=>num(x.invoice_amount)),vat:sum(invoiceVat),gross:sum(invoiceGross),paid:sum(invoiceSettled),balance:sum(invoiceBalance),retention:sum(invoiceRetention),overdue:sum(x=>invoiceStatus(x)==='Overdue'?invoiceBalance(x):0)};
- const cards=[['Draft',money(sum(x=>String(x.status||'').trim().toLowerCase()==='draft'?invoiceGross(x):0)),'Including VAT'],['Waiting For Approval',money(sum(x=>/^(?:2-)?waiting for approval$/i.test(String(x.status||'').trim())?invoiceGross(x):0)),'Including VAT'],['Invoice Value Ex VAT',money(values.ex),'Before VAT'],['VAT',money(values.vat),'VAT after advance'],['Invoice Total',money(values.gross),'Including VAT'],['Collected',money(values.paid),'Cumulative paid amount'],['Open Balance',money(values.balance),'Current collection balance'],['Overdue',money(values.overdue),'Past due date'],['Retention',money(values.retention),'Retention balance']];
- $('kpis').innerHTML=cards.map(([l,v,s])=>`<article class="kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${s}</div></article>`).join('');
- const offset=(registerPage-1)*50;const rows=a.slice(offset,offset+50).map((x,index)=>{const i=offset+index;const status=invoiceStatus(x),cls=status==='Paid'?'':status==='Overdue'?'overdue':status==='Partially Paid'?'partial':status==='Unpaid'?'unpaid':'neutral';return `<tr data-access-department="${esc(relatedFor(x).department)}"><td><button class="invoice-drill" type="button" data-history-invoice="${i}">${esc(x.invoice_no||('Invoice '+(i+1)) )}</button></td><td>${esc(relatedFor(x).company)}</td><td>${esc(relatedFor(x).department)}</td><td>${esc(x.project_name)}</td><td>${esc(x.po_no)}</td><td>${esc(PEAnnual.orderFor(x)?.erp_code||'')}</td><td>${esc(displayDate(x.approval_date||x.start_date))}</td><td>${esc(displayDate(x.due_date))}</td><td class="num">${tableMoney(x.invoice_amount)}</td><td class="num">${tableMoney(x.advance_amortisation)}</td><td class="num">${tableMoney(x.net_invoice_amount??x.invoice_amount)}</td><td class="num">${tableMoney(invoiceVat(x))}</td><td class="num">${tableMoney(invoiceGross(x))}</td><td class="num">${tableMoney(invoiceSettled(x))}</td><td class="num">${tableMoney(invoiceBalance(x))}</td><td class="num">${tableMoney(invoiceRetention(x))}</td><td><span class="pill ${cls}">${esc(status)}</span></td><td>${esc(PEAnnual.isBadDebt(x)?'Bad Debit':x.status||'')}</td><td><button class="invoice-icon-action" type="button" title="Received Payments" aria-label="Received Payments" data-received-payments="${i}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg></button> ${registerRecordLinks('invoice',x)} ${PEAccess.can('invoices','delete')?`<button type="button" class="danger invoice-icon-action" title="Delete Invoice" aria-label="Delete Invoice" data-invoice-delete="${i}">⌫</button>`:''}</td></tr>`});
+ const a=filtered;renderServerCards();
+ const rows=a.map((x,index)=>{const i=index;const status=invoiceStatus(x),cls=status==='Paid'?'':status==='Overdue'?'overdue':status==='Partially Paid'?'partial':status==='Unpaid'?'unpaid':'neutral';return `<tr data-access-department="${esc(relatedFor(x).department)}"><td><button class="invoice-drill" type="button" data-history-invoice="${i}">${esc(x.invoice_no||('Invoice '+(i+1)) )}</button></td><td>${esc(relatedFor(x).company)}</td><td>${esc(relatedFor(x).department)}</td><td>${esc(x.project_name)}</td><td>${esc(x.po_no)}</td><td>${esc(x.erp_code||'')}</td><td>${esc(displayDate(x.approval_date||x.start_date))}</td><td>${esc(displayDate(x.due_date))}</td><td class="num">${tableMoney(x.invoice_amount)}</td><td class="num">${tableMoney(x.advance_amortisation)}</td><td class="num">${tableMoney(x.net_invoice_amount??x.invoice_amount)}</td><td class="num">${tableMoney(invoiceVat(x))}</td><td class="num">${tableMoney(invoiceGross(x))}</td><td class="num">${tableMoney(invoiceSettled(x))}</td><td class="num">${tableMoney(invoiceBalance(x))}</td><td class="num">${tableMoney(invoiceRetention(x))}</td><td><span class="pill ${cls}">${esc(status)}</span></td><td>${esc(PEAnnual.isBadDebt(x)?'Bad Debit':x.status||'')}</td><td><button class="invoice-icon-action" type="button" title="Received Payments" aria-label="Received Payments" data-received-payments="${i}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg></button> ${registerRecordLinks('invoice',x)} ${PEAccess.can('invoices','delete')?`<button type="button" class="danger invoice-icon-action" title="Delete Invoice" aria-label="Delete Invoice" data-invoice-delete="${i}">⌫</button>`:''}</td></tr>`});
  $('tableWrap').innerHTML=rows.length?`<table><colgroup><col style="width:4.8%"><col style="width:8%"><col style="width:5.5%"><col style="width:8%"><col style="width:5.2%"><col style="width:5%"><col style="width:5%"><col style="width:5%"><col style="width:5%"><col style="width:5%"><col style="width:5%"><col style="width:5%"><col style="width:5.5%"><col style="width:5.5%"><col style="width:5.5%"><col style="width:5%"><col style="width:4.5%"><col style="width:4.5%"><col style="width:8%"></colgroup><thead><tr><th>Invoice No. / Comments</th><th>Customer / Company</th><th>Department</th><th>Project</th><th>PO No.</th><th>ERP Code</th><th>Approval Date</th><th>Due Date</th><th>Amount Ex VAT</th><th>Advance Ex VAT</th><th>Net After Advance Ex VAT</th><th>VAT</th><th>Total Incl VAT</th><th>Settled Incl Released Retention</th><th>Open Balance</th><th>Retention</th><th>Payment Status</th><th>Invoice Status</th><th>Actions</th></tr></thead><tbody>${rows.join('')}</tbody></table>`:'<div class="empty">No invoices match the selected filters.</div>';
  $('tableWrap').querySelectorAll('[data-invoice-delete]').forEach(b=>b.onclick=()=>deleteRegisteredInvoice(filtered[Number(b.dataset.invoiceDelete)]));
  $('tableWrap').querySelectorAll('[data-received-payments]').forEach(b=>b.addEventListener('click',()=>openReceivedPayments(filtered[Number(b.dataset.receivedPayments)])));
  $('tableWrap').querySelectorAll('[data-history-invoice]').forEach(b=>b.addEventListener('click',()=>openInvoiceHistory(filtered[Number(b.dataset.historyInvoice)])));
- $('resultCount').textContent=`Matching ${a.length} of ${allInvoices.length} invoices · Page ${registerPage}`;
+ renderCount();
 }
 
 
@@ -440,7 +453,7 @@ $('receivedPaymentForm').addEventListener('submit',async event=>{
  try{
   const permissions=await readPaymentPermissions();
   if(!(old?permissions.edit:permissions.add))throw new Error('You do not have permission for this action.');
-  const current=await db.from('invoice_details_with_retention').select('*').eq('id',id).single();
+  const current=await db.from('invoice_register_source_v1').select('*').eq('id',id).single();
   if(current.error)throw current.error;
   const balance=paymentKind==='retention'?Math.max(0,num(current.data.retention_balance))
    :PEAnnual.metrics(current.data,PEAnnual.orderFor(current.data)).balance;
@@ -526,11 +539,12 @@ async function saveEdit(event){
  }catch(e){$('modalMessage').textContent='Save failed: '+(e.message||e);$('modalMessage').style.color='#b42318';}
  finally{$('saveEdit').disabled=false;$('saveEdit').textContent='Save Changes';}
 }
-function exportCSV(){
+async function exportCSV(){
  const headers=['Invoice No','Customer / Company','Department','Project','PO No','ERP Code','Approval Date','Due Date','Amount Ex VAT','Advance Amortisation','Net Invoice Amount','VAT','Invoice Total','Settled Incl Released Retention','Open Balance','Retention Balance','Payment Status','Invoice Status','Description'];
- const rows=filtered.map(x=>[x.invoice_no,relatedFor(x).company,relatedFor(x).department,x.project_name,x.po_no,PEAnnual.orderFor(x)?.erp_code||'',x.approval_date||x.start_date,x.due_date,x.invoice_amount,x.advance_amortisation,x.net_invoice_amount,invoiceVat(x),invoiceGross(x),invoiceSettled(x),invoiceBalance(x),invoiceRetention(x),invoiceStatus(x),x.status,x.description]);
+ const filterSnapshot=readFilters(),rows=[];let after=null;const seen=new Set();$('export').disabled=true;
+ try{do{const r=await requestPage(filterSnapshot,after,false,100);for(const item of r.records){const x={...item,project_name:item.display_project??item.project_name};rows.push([x.invoice_no,relatedFor(x).company,relatedFor(x).department,x.project_name,x.po_no,x.erp_code||'',x.approval_date||x.start_date,x.due_date,x.invoice_amount,x.advance_amortisation,x.net_invoice_amount,invoiceVat(x),invoiceGross(x),invoiceSettled(x),invoiceBalance(x),invoiceRetention(x),invoiceStatus(x),x.status,x.description]);}after=r.next;if(after!=null){if(seen.has(String(after)))throw Error('Export cursor did not advance');seen.add(String(after));}}while(after!=null);
  const csv='\ufeff'+[headers,...rows].map(r=>r.map(v=>'"'+String(v??'').replace(/^[\s]*[=+@-]/,s=>"'"+s).replace(/"/g,'""')+'"').join(',')).join('\r\n');
- const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='invoice-register-'+today()+'.csv';a.click();URL.revokeObjectURL(url);
+ const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='invoice-register-'+today()+'.csv';a.click();URL.revokeObjectURL(url);}catch(e){showError('Unable to export invoices: '+e.message);}finally{$('export').disabled=false;}
 }
 function openCreatePicker(){PEEntry.open('invoice');}
 
@@ -544,25 +558,16 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('editBackdrop').c
 $('signOut').addEventListener('click',async()=>{await db.auth.signOut();sessionStorage.clear();location.replace('login.html')});
 async function loadRequestedPayments(id,reopen=true){
  if(!/^\d+$/.test(String(id)))throw Error('Invalid invoice.');
- const {data,error}=await db.from('invoice_details_with_retention').select('*').eq('id',id).single();
+ const {data,error}=await db.from('invoice_register_source_v1').select('*').eq('id',id).single();
  if(error)throw error;if(!data)throw Error('The invoice is not available.');
  if(!PEAccess.can('collections','view'))throw Error('You do not have View permission for collections.');
  allInvoices=[data];await openReceivedPayments(data,reopen);
 }
-(async()=>{try{const paymentId=new URLSearchParams(location.search).get('payments_invoice');if(paymentId!==null){if(await checkSession())await loadRequestedPayments(paymentId);return;}if((await Promise.all([checkSession(),prepareRegisterData()]))[0])await loadAll()}catch(e){preparedRegisterData=null;if(new URLSearchParams(location.search).has('payments_invoice')){$('receivedPaymentsContent').textContent='Unable to load payments: '+(e.message||e);if(!$('receivedPayments').open)$('receivedPayments').showModal();}else showError('Session verification failed: '+(e.message||e))}})();
+(async()=>{try{const paymentId=new URLSearchParams(location.search).get('payments_invoice');if(paymentId!==null){if(await checkSession())await loadRequestedPayments(paymentId);return;}if(await checkSession())await loadAll()}catch(e){if(new URLSearchParams(location.search).has('payments_invoice')){$('receivedPaymentsContent').textContent='Unable to load payments: '+(e.message||e);if(!$('receivedPayments').open)$('receivedPayments').showModal();}else showError('Session verification failed: '+(e.message||e))}})();
 </script>
 
-<script>
-(function(){
-renderChart=function(){};
-const originalRender=render;
-render=function(){
-originalRender.apply(this,arguments);
-PEAnnual.render('kpis',null,peKpiScope);
-};
-})();
-</script>
 <script>document.addEventListener('pe-kpi-filter',()=>applyFilters());</script><script>
+PEAdvancePayments.setServerMode();
 PEAdvancePayments.setClient(db,async()=>{await loadAll();});
 const advancePaymentsButton=PEAdvancePayments.mount(document.querySelector('.hero .actions,.heading .actions,.actions'));
 if(advancePaymentsButton){const syncAdvanceButton=()=>{advancePaymentsButton.hidden=!PEAccess.can('collections','view');};document.addEventListener('pe-access-ready',syncAdvanceButton);syncAdvanceButton();}

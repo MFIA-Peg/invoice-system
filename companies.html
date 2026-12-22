@@ -1768,8 +1768,19 @@ async function signInAttachmentUser(){
  document.getElementById('attachmentWorkspace').style.display='block';await loadAttachments();
 }
 async function signOutAttachmentUser(){sessionStorage.removeItem('pe_login_verified');const {error}=await supabaseClient.auth.signOut();if(error){alert(error.message);return;}window.location.href='login.html';}
-async function loadAttachments(){
- const {data,error}=await attachmentClient.from('record_attachments').select('*').eq('record_type',currentAttachmentType).eq('record_id',currentAttachmentId).order('created_at',{ascending:false});const el=document.getElementById('attachmentList');if(!el)return;if(error){el.textContent='Attachment list error: '+error.message+' (check SQL migration and authenticated policies)';return;}el.innerHTML=(data||[]).map(f=>`<p>${escapeHtml(f.file_name)} (${Math.round(Number(f.size_bytes||0)/1024)} KB) <button class="small-btn" onclick="downloadAttachment('${escapeHtml(f.storage_path)}')">Download</button></p>`).join('')||'<p>No attachments.</p>';
+let attachmentRequest=0;
+async function loadAttachments(page=0){
+ const token=++attachmentRequest,type=currentAttachmentType,id=currentAttachmentId,el=document.getElementById('attachmentList');if(!el)return;
+ el.textContent='Loading attachments…';
+ const {data,error}=await attachmentClient.from('record_attachments').select('id,file_name,size_bytes,storage_path,created_at').eq('record_type',type).eq('record_id',id).order('created_at',{ascending:false}).order('id',{ascending:false}).range(page*50,page*50+50);
+ if(token!==attachmentRequest||type!==currentAttachmentType||id!==currentAttachmentId||!el.isConnected)return;
+ if(error){el.textContent='Attachment list error: '+error.message;return;}
+ el.replaceChildren();for(const f of (data||[]).slice(0,50)){
+  const row=document.createElement('p');row.textContent=f.file_name+' ('+Math.round(Number(f.size_bytes||0)/1024)+' KB) ';
+  const button=document.createElement('button');button.className='small-btn';button.type='button';button.textContent='Download';button.onclick=()=>downloadAttachment(f.storage_path);row.append(button);el.append(row);
+ }
+ if(!data?.length)el.textContent='No attachments.';
+ if(page>0||data?.length>50){const nav=document.createElement('nav');nav.setAttribute('aria-label','Attachment pages');for(const [label,target,disabled]of [['Previous',page-1,page===0],['Next',page+1,data?.length<=50]]){const button=document.createElement('button');button.type='button';button.textContent=label;button.disabled=disabled;button.onclick=()=>void loadAttachments(target);nav.append(button);}el.append(nav);}
 }
 async function uploadAttachments(){
   const {data:{session},error:sessionError}=await attachmentClient.auth.getSession();
