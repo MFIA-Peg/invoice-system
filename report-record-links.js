@@ -23,7 +23,7 @@
   }
   document.addEventListener('click',event=>{
     const payment=event.target.closest('button[data-report-payments]');
-    if(payment){const invoice=global.PEAnnual.records().invoices.find(i=>String(i.id)===payment.dataset.reportPayments);if(invoice&&global.PEAccess.can('collections','view'))global.PEEntry?.payments(invoice);return;}
+    if(payment){const invoice=global.PEAnnual.records().invoices.find(i=>String(i.id)===payment.dataset.reportPayments)||(global.PEStandaloneReport?{id:payment.dataset.reportPayments,invoice_no:payment.getAttribute('aria-label')?.replace('Received Payments — ','')}:null);if(invoice&&global.PEAccess.can('collections','view'))global.PEEntry?.payments(invoice);return;}
     const a=event.target.closest('a.report-record-link');if(!a||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||!global.PEEntry?.edit)return;
     event.preventDefault();global.PEEntry.edit(new URL(a.href,location.href));
   });

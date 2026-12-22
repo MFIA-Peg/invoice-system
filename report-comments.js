@@ -35,7 +35,7 @@
   function entry(c){return '<article class="report-comment"><header><strong>'+esc(timestamp(c.followup_date))+'</strong><span>'+esc(c.followup_by||'—')+'</span></header><p>'+esc(c.followup_note||'No comment text')+'</p>'+(c.collection_action?'<p>Collection action: '+esc(c.collection_action)+'</p>':'')+(c.next_followup_date?'<p>Next follow-up: '+esc(c.next_followup_date)+'</p>':'')+(c.promised_payment_date?'<p>Promised payment: '+esc(c.promised_payment_date)+'</p>':'')+'</article>';}
   function purchaseOrder(records,id,label){
     const A=global.PEAnnual,order=records.orders.find(p=>String(p.id)===id);if(!order)throw Error('The purchase order is not available.');
-    const invoices=records.invoices.filter(i=>String(A.orderFor(i)?.id)===id);
+    const invoices=records.invoices.filter(i=>String(i.order_id??A.orderFor(i)?.id)===id);
     const money=v=>new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(v||0)),date=v=>{const s=String(v||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(s)?s.slice(5,7)+'/'+s.slice(8,10)+'/'+s.slice(0,4):'—';};
     const rows=invoices.map(i=>{const m=A.metrics(i,order);return '<tr><td><button type="button" class="report-history-link" data-report-comments="invoice" data-record-id="'+esc(i.id)+'" data-record-label="'+esc(i.invoice_no)+'" data-related-po="'+esc(id)+'">'+esc(i.invoice_no||'—')+'</button></td><td>'+esc(order.department||'—')+'</td><td>'+esc(order.erp_code||'—')+'</td><td>'+esc(date(i.start_date))+'</td><td>'+esc(date(A.due(i)))+'</td><td class="num">'+money(m.total)+'</td><td class="num">'+money(m.collected)+'</td><td class="num">'+money(m.balance)+'</td><td>'+esc(A.isBadDebt(i)?'Bad Debit':i.status||'—')+'</td><td><span class="report-payment-status">'+esc(m.paymentStatus|| (m.balance<=.005?'Paid':m.collected>.005?'Partially Paid':'Unpaid'))+global.PEReportRecord.payments(i)+'</span></td></tr>';});
     const table=global.PEReportTotals.render(['Invoice No.','Department','ERP Code','Invoice Date','Due Date','Invoice Total Incl VAT','Collected Incl VAT','Open Balance','Invoice Status','Payment Status'],rows);
@@ -47,9 +47,13 @@
     try{
       if(!client)throw Error('The report connection is not ready.');
       const A=global.PEAnnual,records=A.records();
-      if(kind==='po'){purchaseOrder(records,id,label);return;}
+      if(kind==='po'){
+       if(!global.PEStandaloneReport){purchaseOrder(records,id,label);return;}
+       const order=await client.from('pos').select('*').eq('id',id).maybeSingle();if(order.error||!order.data)throw order.error||Error('The purchase order is not available.');
+       let page=0;const load=async()=>{const r=await client.from('financial_report_invoice_source_v1').select('*').eq('order_id',id).order('id').range(page*50,page*50+50);if(r.error)throw r.error;if(token!==request)return;purchaseOrder({orders:[order.data],invoices:r.data.slice(0,50)},id,label);const nav=document.createElement('div');nav.innerHTML='<button type="button">Previous</button> Page '+(page+1)+' <button type="button">Next</button>';const [prev,next]=nav.querySelectorAll('button');prev.disabled=page===0;next.disabled=r.data.length<=50;prev.onclick=()=>{page--;load().catch(e=>host.textContent=e.message);};next.onclick=()=>{page++;load().catch(e=>host.textContent=e.message);};host.append(nav);};await load();return;
+      }
       let invoices;
-      if(kind==='invoice')invoices=records.invoices.filter(i=>String(i.id)===id);
+      if(kind==='invoice'){if(global.PEStandaloneReport){const r=await client.from('financial_report_invoice_source_v1').select('*').eq('id',id).maybeSingle();if(r.error)throw r.error;invoices=r.data?[r.data]:[];}else invoices=records.invoices.filter(i=>String(i.id)===id);}
       else throw Error('Unsupported comment item.');
       const numbers=[...new Set(invoices.map(i=>String(i.invoice_no||'')).filter(value=>value.trim()))];
       if(!numbers.length){host.textContent='No numbered invoices are linked to this item.';return;}
