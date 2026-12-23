@@ -111,5 +111,5 @@ async function open(options={}){
 }
 function setClient(value,saved){client=value;onSaved=typeof saved==='function'?saved:null;}
 function mount(target,options={}){const host=typeof target==='string'?document.querySelector(target):target;if(!host)return null;const b=icon('¤','Advance payments',()=>open(options));b.className='pe-icon-action';host.append(b);return b;}
-global.PEAdvancePayments={setClient,open,mount,setServerMode:(profile)=>{serverMode=true;serverPageRPC=profile==='collections'?'collection_register_advance_page_v1':profile==='reports'?'financial_report_advance_page_v1':profile==='departments'?'department_register_advance_page_v1':'invoice_register_advance_page_v1';}};
+global.PEAdvancePayments={setClient,open,mount,setServerMode:(profile)=>{serverMode=true;serverPageRPC=profile==='collections'?'collection_register_advance_page_v1':profile==='reports'?'financial_report_advance_page_v1':profile==='departments'?'department_register_advance_page_v1':profile==='customers'?'customer_register_advance_page_v1':'invoice_register_advance_page_v1';}};
 })(window);

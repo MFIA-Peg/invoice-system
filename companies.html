@@ -183,7 +183,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,Segoe UI,Arial,sa
 }
 </style>
 <script src="annual-analytics.js?v=20261130verification1"></script>
-<script src="advance-payments.js?v=20261124seven1"></script>
+<script src="advance-payments.js?v=20261223customers4"></script>
 
 <link rel="stylesheet" href="workspace-layout.css?v=20261117b">
 <script src="workspace-ui.js?v=20261130drill-overdue1"></script>
@@ -1873,8 +1873,8 @@ async function openRegisterRecord(){
  const projectAction=params.get('project_action');
  if(['open','edit'].includes(projectAction)){const id=params.get('project_id');if(!/^\d+$/.test(String(id))){alert('Invalid project.');return true;}if(projectAction==='edit')await editProject(id);else await openProject(id);return true;}
  if(type==='customer'){
-  await cmLoad();if(!cmState.loaded)return true;
-  const name=String(params.get('customer_name')||'').trim().toLowerCase(),matches=cmState.customers.filter(c=>params.get('id')?String(c.id)===params.get('id'):c.name.trim().toLowerCase()===name);
+  const name=String(params.get('customer_name')||'').trim();
+  const matches=await PECustomerServer.findCustomer(params.get('id'),name);
   if(matches.length!==1){alert('A unique registered customer could not be found for this report item.');return true;}
   const customer=matches[0];
   if(params.get('edit')==='1'&&cmCanEdit(customer.id))cmOpenRename(customer.id);
@@ -1964,13 +1964,10 @@ async function initializeDashboard(){
     }finally{document.documentElement.classList.remove('record-loading');}
     return;
   }
-  await loadExecutiveDashboard();
   setDashboardFocus('all');
-  await loadCompanies();
+  await cmLoad();
   if(!await openRegisterRecord())await openRequestedCreation();
-  if(isExecutiveRole()) renderExecutiveDashboard();
-  // Re-render after the analytics card becomes visible; Chart.js cannot size charts inside display:none containers.
-  if(isExecutiveRole()) await new Promise(resolve=>requestAnimationFrame(()=>{renderExecutiveDashboard();resolve();}));
+  PECustomerServer.openFromQuery();
 }
 
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>initializeDashboard());else initializeDashboard();
@@ -2129,12 +2126,12 @@ async function cmSave(){if(cmState.busy)return;const mode=cmState.mode,id=cmStat
  else if(mode==='link'){fn='link_existing_customer_to_department';args={p_customer_company_id:id,p_department_id:Number(field.value)};if(!args.p_department_id){alert('Select a department');return;}}
  else return;
  cmState.busy=true;cmById('cmSaveButton').disabled=true;
- try{const r=await supabaseClient.rpc(fn,args);if(r.error)throw r.error;if(PEEntry.saved())return;cmClose();await cmLoad();await loadExecutiveDashboard();await loadCompanies();PEWorkspace.openFromQuery();}catch(e){alert('Could not save: '+e.message);}finally{cmState.busy=false;cmById('cmSaveButton').disabled=false;}
+ try{const r=await supabaseClient.rpc(fn,args);if(r.error)throw r.error;if(PEEntry.saved())return;cmClose();await cmLoad();PEWorkspace.openFromQuery();}catch(e){alert('Could not save: '+e.message);}finally{cmState.busy=false;cmById('cmSaveButton').disabled=false;}
 }
-async function cmUnlink(id,dep){if(!cmCanLink()||cmState.busy)return;if(!confirm('Remove this customer department assignment?'))return;cmState.busy=true;try{const result=await PERelationships.unlink(supabaseClient,id,dep);cmClose();await cmLoad();await loadExecutiveDashboard();await loadCompanies();if(result.alreadyAbsent)alert('This relationship was already removed. The customer list has been refreshed.');}catch(e){alert('Unlink failed: '+e.message);}finally{cmState.busy=false;}}
+async function cmUnlink(id,dep){if(!cmCanLink()||cmState.busy)return;if(!confirm('Remove this customer department assignment?'))return;cmState.busy=true;try{const result=await PERelationships.unlink(supabaseClient,id,dep);cmClose();await cmLoad();if(result.alreadyAbsent)alert('This relationship was already removed. The customer list has been refreshed.');}catch(e){alert('Unlink failed: '+e.message);}finally{cmState.busy=false;}}
 async function cmDelete(id){if(!cmCanDelete(id))return;const c=cmState.customers.find(x=>Number(x.id)===Number(id));if(!c||!confirm(`Permanently delete customer "${c.name}"? Linked customers cannot be deleted.`))return;const r=await supabaseClient.rpc('delete_customer_company_safe',{p_customer_company_id:id});if(r.error){alert('Delete blocked: '+r.error.message);return;}await cmLoad();}
 // Load customer master after the existing login flow; Supabase auth is checked again inside cmLoad.
-window.addEventListener('load',()=>{if(!document.documentElement.classList.contains('record-route')&&!document.documentElement.classList.contains('record-loading'))cmLoad();});
+
 </script>
 <script>
 
@@ -2273,38 +2270,15 @@ async function exportCustomerFinancials(){
  }
 }
 
-cmById('customerFilters').addEventListener('input',()=>renderCustomerFinancials());
-cmById('customerClear').addEventListener('click',()=>{
- for(const id of customerFilterIds) cmById(id).value='';
- renderCustomerFinancials();
- cmById('cmSearch').focus();
-});
-cmById('customerExport').addEventListener('click',exportCustomerFinancials);
+
+
+
 
 </script>
 
-<script>
-(function(){
-const originalRender=renderCustomerFinancials;
-renderCustomerFinancials=function(){
-originalRender.apply(this,arguments);
-if(customerFinanceLoaded&&!customerFinanceError){
-PEAnnual.render('customerTotalsGrid',null,peKpiScopeCustomers);
-cmById('customerTotalsNote').textContent='Totals include open and closed records. Pending Approval ignores the period; Draft includes invoice dates through today.';
-PEWorkspace.openFromQuery();
-}
-};
-})();
-</script>
-<script>
-const refreshCustomerWorkspace=refreshDashboard;
-refreshDashboard=async function(){
-await refreshCustomerWorkspace();
-PEWorkspace.refreshDrill();
-};
-</script>
-<script>document.addEventListener('pe-kpi-filter',()=>renderCustomerFinancials());</script><script>
+<script src="customer-register-server.js?v=20261223phase4"></script><script>
 PEAdvancePayments.setClient(supabaseClient,async()=>{await refreshDashboard();});
+PEAdvancePayments.setServerMode('customers');
 const advancePaymentsButton=PEAdvancePayments.mount(document.querySelector('.hero .actions,.heading .actions,.actions'));
 if(advancePaymentsButton){const syncAdvanceButton=()=>{advancePaymentsButton.hidden=!PEAccess.can('collections','view');};document.addEventListener('pe-access-ready',syncAdvanceButton);syncAdvanceButton();}
 </script>
