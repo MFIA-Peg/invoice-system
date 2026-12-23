@@ -59,7 +59,7 @@ button,.btn{border:0;border-radius:8px;padding:9px 13px;background:var(--blue);c
 #tableWrap col{width:auto!important}#tableWrap col:last-child{width:120px!important}
 #tableWrap th{font-size:10px!important}#registerPager{display:flex;align-items:center;justify-content:center;gap:12px;padding:12px}
 #registerPager button{min-width:36px;padding:7px 10px}
-</style><script src="entry-dialog.js?v=20261125r56" defer></script>
+</style><script src="operational-register.js?v=20261223a"></script><script src="entry-dialog.js?v=20261125r56" defer></script>
 <script src="excel-export.js?v=20261123h" defer></script>
 <style>.pill.expired{background:#fee2e2;color:#991b1b}#tableWrap table{min-width:1000px!important}</style><link rel="stylesheet" href="access-date-filters.css?v=20261125dates1"><script src="access-date-filters.js?v=20261125dates1" defer></script></head>
 <body>
@@ -72,9 +72,9 @@ button,.btn{border:0;border-radius:8px;padding:9px 13px;background:var(--blue);c
 <section class="panel"><div class="panelhead"><div><h2>Find Purchase Orders</h2><div class="muted">Filter by customer, department, project, status or PO number.</div></div><button class="secondary" id="clear">Clear Filters</button></div>
 <div class="filters">
 <div class="field"><label for="search">Search</label><input id="search" type="search" placeholder="PO number or notes"></div>
-<div class="field"><label for="company">Customer / Company</label><select id="company" data-filter-source="companyOptions" aria-label="Customer / Company"><option value="">All</option></select><datalist id="companyOptions"></datalist></div>
-<div class="field"><label for="department">Department</label><select id="department" data-filter-source="departmentOptions" aria-label="Department"><option value="">All</option></select><datalist id="departmentOptions"></datalist></div>
-<div class="field"><label for="project">Project</label><select id="project" data-filter-source="projectOptions" aria-label="Project"><option value="">All</option></select><datalist id="projectOptions"></datalist></div>
+<div class="field"><label for="company">Customer / Company</label><input id="company" type="search" list="companyOptions" placeholder="Search or select" autocomplete="off"><datalist id="companyOptions"></datalist></div>
+<div class="field"><label for="department">Department</label><input id="department" type="search" list="departmentOptions" placeholder="Search or select" autocomplete="off"><datalist id="departmentOptions"></datalist></div>
+<div class="field"><label for="project">Project</label><input id="project" type="search" list="projectOptions" placeholder="Search or select" autocomplete="off"><datalist id="projectOptions"></datalist></div>
 <div class="field"><label for="status">Status</label><select id="status"><option value="">All statuses</option><option value="Open">Open</option><option value="Expired">Expired</option><option value="Not Yet Active">Not Yet Active</option><option value="Completed">Completed</option><option value="Closed">Closed</option><option value="Cancelled">Cancelled</option><option value="Invalid Dates">Invalid Dates</option></select></div>
 </div></section>
 <section class="panel"><div class="panelhead"><div><h2>Purchase Order Register</h2><p class="muted">Table totals cover accessible history and include VAT; stored contract fields in the full export retain their original basis.</p></div></div>
@@ -110,43 +110,9 @@ async function checkSession(){
  $('usersLink').hidden=String(p.role||'').toLowerCase()!=='finance_manager';
  return true;
 }
-async function fetchRows(table,columns){let rows=[],from=0;while(true){const {data,error}=await db.from(table).select(columns).order('id').range(from,from+999);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<1000)break;from+=1000;if(from>100000)throw new Error('Record limit exceeded');}return rows;}
-let registerPage=1,preparedRegisterData;
-function renderRegisterPager(){
- const pages=Math.max(1,Math.ceil(filtered.length/50));registerPage=Math.min(registerPage,pages);
- let host=$('registerPager');if(!host){host=document.createElement('nav');host.id='registerPager';host.setAttribute('aria-label','Register pages');$('tableWrap').after(host);}
- host.innerHTML='<button type="button" id="registerPrev" aria-label="Previous page" '+(registerPage===1?'disabled':'')+'>‹</button><span>Page '+registerPage+' of '+pages+' · '+filtered.length+' records</span><button type="button" id="registerNext" aria-label="Next page" '+(registerPage===pages?'disabled':'')+'>›</button>';
- $('registerPrev').onclick=()=>{registerPage--;render();};$('registerNext').onclick=()=>{registerPage++;render();};
-}
-function prepareRegisterData(){
- if(!preparedRegisterData){
-  const invoiceRequest=fetchRows('invoice_details_with_retention','*');
-  preparedRegisterData=Promise.all([PEAnnual.load(db,{invoices:invoiceRequest}),invoiceRequest]).then(([,invoices])=>({...PEAnnual.records(),invoices}));
- }
- return preparedRegisterData;
-}
-
-async function loadAll(){
- await PEAccess.load(db);
- $('openCreate').disabled=true;$('refresh').disabled=true;$('refresh').textContent='Loading...';showError('');
- try{
- const {invoices:iv,projects:p,orders:po}=await prepareRegisterData();
-  projects=p;allPO=po;invoices=iv;$('openCreate').disabled=false;populateFilters();applyFilters();
- }catch(e){showError('Unable to load purchase orders: '+(e.message||e));$('tableWrap').innerHTML='<div class="empty">Data could not be loaded. Check access permissions and database connection.</div>';}
- finally{preparedRegisterData=null;$('refresh').disabled=false;$('refresh').textContent='↻ Refresh';}
-}
-function setOptions(id,values,label){const el=$(id),old=el.value,vals=[...new Set(values.filter(Boolean).map(String))].sort((a,b)=>a.localeCompare(b));const list=$(id+'Options');if(list)list.innerHTML=vals.map(v=>`<option value="${esc(v)}"></option>`).join('');el.value=old;}
-function populateFilters(){setOptions('company',allPO.map(x=>x.company),'customers');setOptions('department',allPO.map(x=>x.department),'departments');setOptions('project',allPO.map(x=>x.project_name),'projects');}
-function invoiceTotals(po){return PEWorkspace.orderState(po);}
-let peKpiBase=[],peKpiScope={};
-function applyFilters(){
- registerPage=1;
- const q=$('search').value.trim().toLowerCase(),c=$('company').value,d=$('department').value,p=$('project').value,status=$('status').value;
- peKpiBase=allPO.filter(x=>(!q||[x.po_no,x.erp_code,x.company,x.department,x.project_name,x.notes].join(' ').toLowerCase().includes(q))&&(!c||String(x.company||'').toLowerCase()===c.toLowerCase())&&(!d||String(x.department||'').toLowerCase()===d.toLowerCase())&&(!p||String(x.project_name||'').toLowerCase()===p.toLowerCase())&&(!status||PEWorkspace.orderState(x).status.toLowerCase()===status.toLowerCase()));
- peKpiScope={profile:'orders',orderNos:peKpiBase.map(x=>x.po_no),advancePoIds:peKpiBase.map(x=>x.id),advanceScopeIndependent:true};
- filtered=PEKPIFilter.active()?PEKPIFilter.filter(peKpiBase,'order',peKpiScope):peKpiBase.filter(x=>PEWorkspace.matches('order',x));
- render();
-}
+let register;
+function invoiceTotals(po){return po.metrics;}
+async function loadAll(){await PEAccess.load(db);$('refresh').disabled=true;try{await register.reload();}finally{$('refresh').disabled=false;}}
 function registerRecordLinks(type,row){
  const params=new URLSearchParams({record:type});
  if(row.id!=null)params.set('id',row.id);
@@ -156,112 +122,49 @@ function registerRecordLinks(type,row){
  return '<a class="btn" href="'+esc(href)+'">Open</a> <a class="btn secondary" href="'+esc(href+'&view=attachments')+'">Attachments</a>';
 }
 
-function render(){
- renderRegisterPager();
- PEAnnual.render('kpis',null,peKpiScope);
- const rows=filtered.slice((registerPage-1)*50,registerPage*50).map(p=>{
+function render(records){
+ allPO=records;filtered=records;
+ const rows=records.map(p=>{
   const m=invoiceTotals(p),status=m.status,cls=/Completed|Closed/.test(status)?'closed':/Expired|Invalid/.test(status)?'expired':'';
-  return '<tr data-access-department="'+esc(p.department)+'" data-po-row="'+esc(p.po_no)+'"><td><button class="po-drill" type="button" data-drill-po="'+esc(p.po_no)+'" aria-expanded="false">'+esc(p.po_no)+' ▾</button></td><td>'+esc(p.erp_code)+'</td><td>'+esc(p.company)+'</td><td>'+esc(p.department)+'</td><td>'+esc(p.project_name)+'</td><td class="num">'+money(m.grossValue)+'</td><td class="num">'+money(m.grossInvoiced)+'</td><td class="num">'+money(m.grossRemaining)+'</td><td><span class="pill '+cls+'" title="'+esc('PO date: '+poInvoiceDate(p.po_date)+' · Expiry: '+poInvoiceDate(p.expiry_date))+'">'+esc(status)+'</span></td><td><div class="register-actions">'+registerRecordLinks('po',p)+(PEAccess.can('orders','delete',p.department)?'<button type="button" class="danger" title="Delete" aria-label="Delete" data-po-delete="'+p.id+'">⌫</button>':'')+'<a class="btn secondary" title="PO Report" aria-label="PO Report" href="reports.html?report=invoices&amp;po_no='+encodeURIComponent(p.po_no)+'">Report</a></div></td></tr>';
+  return '<tr data-access-department="'+esc(p.department)+'" data-po-row="'+esc(p.id)+'"><td><button class="po-drill" type="button" data-drill-po="'+esc(p.id)+'" aria-expanded="false">'+esc(p.po_no)+' ▾</button></td><td>'+esc(p.erp_code)+'</td><td>'+esc(p.company)+'</td><td>'+esc(p.department)+'</td><td>'+esc(p.project_name)+'</td><td class="num">'+money(m.grossValue)+'</td><td class="num">'+money(m.grossInvoiced)+'</td><td class="num">'+money(m.grossRemaining)+'</td><td><span class="pill '+cls+'" title="'+esc('PO date: '+poInvoiceDate(p.po_date)+' · Expiry: '+poInvoiceDate(p.expiry_date))+'">'+esc(status)+'</span></td><td><div class="register-actions">'+registerRecordLinks('po',p)+(PEAccess.can('orders','delete',p.department)?'<button type="button" class="danger" title="Delete" aria-label="Delete" data-po-delete="'+p.id+'">⌫</button>':'')+'<a class="btn secondary" title="PO Report" aria-label="PO Report" href="reports.html?report=invoices&amp;po_no='+encodeURIComponent(p.po_no)+'">Report</a></div></td></tr>';
  });
  $('tableWrap').innerHTML=rows.length?'<table class="register-table register-pos"><thead><tr>'+['PO Number','ERP Code','Customer','Department','Project','PO Value Incl VAT','Total Invoiced Incl VAT','PO Balance Incl VAT','PO Status','Actions'].map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>':'<div class="empty">No purchase orders match the selected filters.</div>';
  $('tableWrap').querySelectorAll('[data-po-delete]').forEach(b=>b.onclick=()=>deleteRegisteredPO(b.dataset.poDelete));
- $('tableWrap').querySelectorAll('[data-drill-po]').forEach(b=>b.onclick=()=>togglePODetail(b.dataset.drillPo,b));
+ $('tableWrap').querySelectorAll('[data-drill-po]').forEach(b=>b.onclick=()=>register.toggleDetail(allPO.find(p=>String(p.id)===String(b.dataset.drillPo)),b));
 }
 
-function linkedPOInvoices(po){
- return invoices.filter(x=>{
-  if(x.pos_id!=null&&po.id!=null)return String(x.pos_id)===String(po.id);
-  return String(x.po_no||'')===String(po.po_no||'')&&
-    (x.project_id==null||po.project_id==null||String(x.project_id)===String(po.project_id));
- });
-}
 function poInvoiceDate(value){
  const d=String(value||'').slice(0,10);
  return /^\d{4}-\d{2}-\d{2}$/.test(d)?d.slice(5,7)+'/'+d.slice(8,10)+'/'+d.slice(0,4):'—';
 }
-function poInvoicePayment(x){
- const metric=PEAnnual.metrics(x,PEAnnual.orderFor(x)),total=metric.payableTotal,paid=metric.collected,retention=metric.retention,balance=metric.balance;
- const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
- if(total>0&&paid>=total-.005&&retention<=.005)return 'Paid';
- if(PEAnnual.receivableTotals([x],today).overdue>.005)return 'Overdue';
- if(paid>.005&&balance>.005)return 'Partially Paid';
- if(paid<=.005&&balance>.005)return 'Unpaid';
- if(balance<=.005&&retention>.005)return 'Retention Only';
- return x.payment_status||'Unclassified';
-}
-
 async function deleteRegisteredPO(id){
  const po=allPO.find(p=>String(p.id)===String(id));if(!po||!PEAccess.can('orders','delete')||!confirm('Delete purchase order "'+po.po_no+'"?'))return;
  try{await PEAccess.require(db,'orders','delete');const result=await db.from('pos').delete().eq('id',id).select('id');if(result.error)throw result.error;if(result.data?.length!==1)throw new Error('PO was not deleted. Refresh and check access.');await loadAll();}catch(e){showError('Delete blocked: '+(e.message||e));}
 }
-function togglePODetail(poNo,button){
- const existing=$('tableWrap').querySelector(`[data-po-detail="${CSS.escape(String(poNo))}"]`);
- if(existing){existing.remove();button.setAttribute('aria-expanded','false');button.textContent=String(poNo)+' ▾';return;}
- // Keep the table compact: only one drill-down panel is open at a time.
- $('tableWrap').querySelectorAll('.po-detail-row').forEach(x=>x.remove());
- $('tableWrap').querySelectorAll('[data-drill-po]').forEach(x=>{x.setAttribute('aria-expanded','false');x.textContent=x.dataset.drillPo+' ▾';});
- const po=allPO.find(x=>String(x.po_no)===String(poNo));if(!po)return;
- const inv=linkedPOInvoices(po);
- const invoiceRows=inv.length?`<div class="tablewrap"><table class="po-linked-invoices"><thead><tr><th>Invoice Number</th><th>Invoice Date</th><th>Due Date</th><th>Total Incl VAT</th><th>Collected</th><th>Open Balance</th><th>Invoice Status</th><th>Payment Status</th></tr></thead><tbody>${inv.map(x=>`<tr><td>${esc(x.invoice_no||'—')}</td><td>${esc(poInvoiceDate(x.invoice_date||x.start_date))}</td><td>${esc(poInvoiceDate(PEAnnual.due(x)))}</td><td class="num">${money(PEAnnual.metrics(x,po).total)}</td><td class="num">${money(PEAnnual.metrics(x,po).collected)}</td><td class="num">${money(PEAnnual.metrics(x,po).balance)}</td><td>${esc(x.status||'—')}</td><td>${esc(poInvoicePayment(x))}</td></tr>`).join('')}</tbody></table></div>`:'<div class="muted">No invoice records are currently linked to this purchase order.</div>';
- const amounts=PEAnnual.receivableTotals(inv);
- const tr=document.createElement('tr');tr.className='po-detail-row';tr.dataset.poDetail=poNo;
- tr.innerHTML=`<td colspan="15"><div class="po-invoices"><h3>Linked invoices (${inv.length})</h3><p class="muted">Open invoice balance ${money(amounts.balance)} · Overdue ${money(amounts.overdue)} · Retention ${money(amounts.retention)} · Overdue retention ${money(amounts.retentionOverdue)}</p>${invoiceRows}</div></td>`;
- const main=$('tableWrap').querySelector(`[data-po-row="${CSS.escape(String(poNo))}"]`);
- if(main){main.after(tr);button.setAttribute('aria-expanded','true');button.textContent=String(poNo)+' ▴';
-}
-
-}
-
-
-
-function renderTotalsChart(values){
- const host=$('poTotalsChart');
- const items=[
-  {label:'PO Value',value:values.poValue},
-  {label:'Invoiced',value:values.invoiced},
-  {label:'Remaining',value:values.remaining},
-  {label:'Advance',value:values.advance},
-  {label:'Advance Amortised',value:values.amortised}
- ];
- const max=Math.max(1,...items.map(x=>x.value));
- const width=900,rowH=46,left=175,right=115,top=16,barW=width-left-right;
- const height=top+items.length*rowH+12;
- const bars=items.map((x,i)=>{
-   const y=top+i*rowH;
-   const w=Math.max(0,(x.value/max)*barW);
-   return `<text x="${left-12}" y="${y+19}" text-anchor="end" fill="#475569" font-size="15" font-weight="600">${esc(x.label)}</text>
-   <rect x="${left}" y="${y+3}" width="${barW}" height="22" rx="6" fill="#e8eef5"/>
-   <rect x="${left}" y="${y+3}" width="${w}" height="22" rx="6" fill="${['#2563eb','#0f766e','#64748b','#7c3aed','#d97706'][i]}"/>
-   <text x="${left+barW+10}" y="${y+19}" fill="#14263d" font-size="14" font-weight="700">${esc(money(x.value))}</text>`;
- }).join('');
- host.innerHTML=items.every(x=>x.value===0)
-  ? '<div class="empty">No financial values are available for the selected purchase orders.</div>'
-  : `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Financial totals bar chart" style="display:block;width:100%;height:auto;min-width:620px">${bars}</svg>`;
-}
-
-function exportCSV(){
+async function exportCSV(){
+ $('export').disabled=true;try{const records=await register.exportRows();
  const preferred=['id','po_no','erp_code','company','department','project_id','project_name','po_value_ex_vat','po_date','expiry_date','status','vat','archive','advance_payment_percentage','advance_received_amount','retention_applicable','retention_basis','retention_percentage','retention_period_days','notes'];
- const keys=[...new Set([...preferred,...allPO.flatMap(p=>Object.keys(p))])];
+ const keys=[...new Set([...preferred,...records.flatMap(p=>Object.keys(p).filter(k=>!['metrics','gross','inv_count','invoiced','billed','amort','remaining','kpi_count','kpi_billed','kpi_gross','completed','calculated_status','closed'].includes(k)))])];
  const names={id:'PO ID',po_no:'PO Number',erp_code:'ERP Code',company:'Customer',department:'Department',project_id:'Project ID',project_name:'Project',po_value_ex_vat:'PO Value Ex VAT',po_date:'PO Date',expiry_date:'Expiry Date',status:'Recorded PO Status',vat:'VAT Applicable',archive:'Archived',advance_payment_percentage:'Advance Percentage',advance_received_amount:'Advance Received (Actual)',retention_applicable:'Retention Applicable',retention_basis:'Retention Calculation',retention_percentage:'Retention Percentage',retention_period_days:'Retention Period Days',notes:'Notes',customer_company_id:'Customer ID',department_id:'Department ID'};
  const headers=keys.map(k=>names[k]||k).concat(['Issued Invoice Count','Total Invoiced Incl VAT','PO Balance Incl VAT','PO Status','PO Value Incl VAT','Contract Advance','Advance Amortised','Unamortised Contract Advance']);
- const rows=filtered.map(p=>{const m=invoiceTotals(p),advance=num(p.po_value_ex_vat)*num(p.advance_payment_percentage)/100;return keys.map(k=>p[k]??'').concat([m.count,m.grossInvoiced,m.grossRemaining,m.status,m.grossValue,advance,m.amort,Math.max(0,advance-m.amort)]);});
+ const rows=records.map(p=>{const m=invoiceTotals(p),advance=num(p.po_value_ex_vat)*num(p.advance_payment_percentage)/100;return keys.map(k=>p[k]??'').concat([m.count,m.grossInvoiced,m.grossRemaining,m.status,m.grossValue,advance,m.amort,Math.max(0,advance-m.amort)]);});
  const decimalColumns=keys.map((k,i)=>/value|amount|percentage/.test(k)?i:-1).filter(i=>i>=0).concat([1,2,4,5,6,7].map(i=>keys.length+i));
- PEExcel.download('purchase-orders.xlsx',headers,rows,{decimalColumns,dateColumns:['po_date','expiry_date'].map(k=>keys.indexOf(k))});
+ PEExcel.download('purchase-orders.xlsx',headers,rows,{decimalColumns,dateColumns:['po_date','expiry_date'].map(k=>keys.indexOf(k))});}catch(e){showError('Export failed: '+(e.message||e));}finally{$('export').disabled=false;}
 }
 
 function openCreatePicker(){PEEntry.open('purchase-order');}
 
 $('openCreate').addEventListener('click',openCreatePicker);
 
-$('refresh').addEventListener('click',loadAll);$('export').addEventListener('click',exportCSV);$('clear').addEventListener('click',()=>{$('search').value='';['company','department','project','status'].forEach(id=>$(id).value='');applyFilters();});
-['search','company','department','project','status'].forEach(id=>$(id).addEventListener(['search','company','department','project'].includes(id)?'input':'change',applyFilters));
+register=PEOperationalRegister.create(db,'orders',{render,showError,fields:{search:'search',company:'company',department:'department',project:'project',status:'status'}});
+$('refresh').addEventListener('click',loadAll);$('export').addEventListener('click',exportCSV);
 $('signOut').addEventListener('click',async()=>{await db.auth.signOut();sessionStorage.clear();location.replace('login.html');});
-(async()=>{try{if((await Promise.all([checkSession(),prepareRegisterData()]))[0])await loadAll();}catch(error){showError('Unable to load purchase orders: '+error.message);preparedRegisterData=null;}})();
+(async()=>{try{if(await checkSession())await register.start();}catch(e){showError('Unable to load purchase orders: '+e.message);}})();
 </script>
 
 
-<script>document.addEventListener('pe-kpi-filter',()=>applyFilters());</script><script>
-PEAdvancePayments.setClient(db,async()=>{await loadAll();});
+<script>
+PEAdvancePayments.setServerMode();PEAdvancePayments.setClient(db,async()=>{await loadAll();});
 const advancePaymentsButton=PEAdvancePayments.mount(document.querySelector('.hero .actions,.heading .actions,.actions'));
 if(advancePaymentsButton){const syncAdvanceButton=()=>{advancePaymentsButton.hidden=!PEAccess.can('collections','view');};document.addEventListener('pe-access-ready',syncAdvanceButton);syncAdvanceButton();}
 </script>
