@@ -205,11 +205,6 @@
     },true);
     global.addEventListener('resize',position);document.addEventListener('scroll',()=>{if(popup)position();},{capture:true,passive:true});
   }
-  function setLabel(id,label){
-    const field=fields.get(id);if(!field||typeof label!=='string'||!label.trim()||field.label===label)return;
-    field.label=label;const caption=field.button.parentElement.querySelector('label');if(caption){caption.textContent=label;caption.title=label;}
-    field.signature=null;update(field);
-  }
-  global.PEDateFilters={resolve,today,shift,display,refresh:schedule,setLabel,get isOpen(){return !!popup;}};
+  global.PEDateFilters={resolve,today,shift,display,refresh:schedule,get isOpen(){return !!popup;}};
   if(typeof document!=='undefined'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();}
 })(typeof window==='undefined'?globalThis:window);
