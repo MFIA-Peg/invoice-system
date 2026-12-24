@@ -21,9 +21,6 @@ function create({db,host,summaryHost,filterCount,showError}){
   const {data,error}=await db.rpc('collections_aging_page_v1',{p_filters:filters,p_view:view,p_offset:offset,p_limit:limit,p_summary:includeSummary,p_after:after});
   if(error)throw error;return data;
  }
- function setDateLabels(on){
-  global.PEDateFilters?.setLabel?.('fFrom',on?'Collection period':'Period');
- }
  function clearUi(){control?.remove();control=null;host.replaceChildren();}
  function setScope(x){filters={...baseFilters,...(customer?{company:customer}:{})};}
  function controls(){
@@ -37,7 +34,7 @@ function create({db,host,summaryHost,filterCount,showError}){
   control.append(note);host.before(control);
  }
  function renderSummary(){
-  if(!summary)return;const s=summary,tiles=[
+  if(!summary)return;summaryHost.parentElement.hidden=false;const s=summary,tiles=[
    ['Outstanding (excl. retention)',s.outstanding,'Ordinary receivables'],
    ['Overdue',s.overdue_total,'Past invoice due date'],
    ['Due today',s.due_today,'Due today, not overdue'],
@@ -95,7 +92,7 @@ function create({db,host,summaryHost,filterCount,showError}){
  async function print(){
   const current=sequence;try{const rows=await allRows();if(!active||sequence!==current)return;renderRows(rows);global.print();if(active&&sequence===current){renderRows(result.records||[]);pager();}}catch(e){showError('Print failed: '+e.message);}
  }
- return {refresh(next){active=true;setDateLabels(true);baseFilters={...next};customer='';setScope();page=0;cursors=[null];summary=null;load(true);},deactivate(){active=false;sequence++;control?.remove();control=null;setDateLabels(false);},exportCSV,print};
+ return {refresh(next){active=true;summaryHost.parentElement.hidden=true;summaryHost.replaceChildren();baseFilters={...next};customer='';setScope();page=0;cursors=[null];summary=null;load(true);},deactivate(){active=false;summaryHost.parentElement.hidden=true;sequence++;control?.remove();control=null;},exportCSV,print};
 }
 global.PECollectionsAging={create};
 })(window);

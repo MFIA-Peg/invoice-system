@@ -22,7 +22,7 @@
       const y=scrollY;
       if(performance.now()<ignoreScrollUntil){lastY=y;return;}
       if(y<20)reveal(true);
-      else if(y>lastY+3&&y>60)reveal(false);
+      // Keep search visible while reading unless the user explicitly collapses filters.
       lastY=y;
     },{passive:true});
     document.addEventListener('pointermove',event=>{
