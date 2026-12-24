@@ -18,7 +18,7 @@ function create({db,host,summaryHost,filterCount,showError}){
  const title=()=>views[view],schema=()=>schemas[view],heads=()=>schema().map(x=>x[0]);
  const valueRows=rows=>rows.map(r=>schema().map(([,k,t])=>t?n(r[k]):r[k]??''));
  async function rpc({offset=0,after=null,limit=50,includeSummary=false}={}){
-  const {data,error}=await db.rpc('collections_aging_page_v2',{p_filters:filters,p_view:view,p_offset:offset,p_limit:limit,p_summary:includeSummary,p_after:after});
+  const {data,error}=await db.rpc('collections_aging_page_v3',{p_filters:filters,p_view:view,p_offset:offset,p_limit:limit,p_summary:includeSummary,p_after:after});
   if(error)throw error;return data;
  }
  function clearUi(){control?.remove();control=null;host.replaceChildren();}
@@ -30,7 +30,7 @@ function create({db,host,summaryHost,filterCount,showError}){
   control.append(nav);
   if(customer){const clear=document.createElement('button');clear.type='button';clear.textContent='Clear customer: '+customer;clear.className='aging-customer-filter';clear.onclick=()=>{customer='';setScope();page=0;cursors=[null];summary=null;load(true);};control.append(clear);}
   const note=document.createElement('div');note.className='aging-note';
-  note.textContent=result?'Aging as of '+result.asOf+' · Collections '+(result.periodFrom||'Beginning')+' to '+result.periodTo+' · SAR. Period filters affect receipts only. Actual cash includes advances, installments and retention; advance deductions are not new receipts. Select All to include completed invoices.':'Aging reflects current outstanding; collection period affects receipt dates only.';
+  note.textContent=result?'Aging as of '+result.asOf+' · Collections '+(result.periodFrom||'Beginning')+' to '+result.periodTo+' · SAR. Period filters affect receipts only. Actual cash includes advances, installments and retention; advance deductions are not new receipts. Invoice status, payment status and due-date filters affect aging only, not cash receipts.':'Aging reflects current outstanding; collection period affects receipt dates only.';
   control.append(note);host.before(control);
  }
  function renderSummary(){
@@ -41,7 +41,7 @@ function create({db,host,summaryHost,filterCount,showError}){
    ['Retention balance',s.retention_total,'Separate from outstanding'],
    ['Overdue retention',s.retention_overdue,'Past retention due date'],
    ['Retention due today',s.retention_due_today,'Due today'],
-   ['Actual collections',s.collections_period,'All dated receipts including advances'],
+   ['Actual collections',s.collections_period,'All dated receipts, regardless of invoice status'],
    ['Advances collected',s.advances_collected_period,'Included in actual collections'],
    ['Partial receipts',s.partial_collected_period,'Included in actual collections'],
    ['Retention collected',s.retention_collected_period,'Included in actual collections'],
