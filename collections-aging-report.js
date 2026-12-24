@@ -12,9 +12,9 @@ const schemas={
  receipts:[
  ['Invoice','invoice_no'],['Collection Date','collection_date'],['Customer','company'],['Project','display_project'],['Department','department'],['PO','po_no'],['ERP Code','erp_code'],['Receipt Type','receipt_type'],['Payment Extent','payment_extent'],['Amount','amount','money'],['Payment Method','payment_method'],['Reference No','reference_no']]
 };
-const views={customers:'Customer Aging',invoices:'Open Invoices',receipts:'Receipt Transactions'};
-function create({db,host,summaryHost,filterCount,showError}){
- let view='customers',filters={},baseFilters={},customer='',page=0,cursors=[null],result=null,summary=null,sequence=0,active=false,control;
+const views={receipts:'Receipt Transactions',customers:'Customer Aging',invoices:'Open Invoices'};
+function create({db,host,summaryHost,filterCount,showError,onSummary}){
+ let view='receipts',filters={},baseFilters={},customer='',page=0,cursors=[null],result=null,summary=null,sequence=0,active=false,control;
  const title=()=>views[view],schema=()=>schemas[view],heads=()=>schema().map(x=>x[0]);
  const valueRows=rows=>rows.map(r=>schema().map(([,k,t])=>t?n(r[k]):r[k]??''));
  async function rpc({offset=0,after=null,limit=50,includeSummary=false}={}){
@@ -47,8 +47,10 @@ function create({db,host,summaryHost,filterCount,showError}){
    ['Retention collected',s.retention_collected_period,'Included in actual collections'],
    ['Missing due dates',n(s.no_due_date)+n(s.retention_undated),'Ordinary and retention balances']
   ];
+  if(view==='receipts')tiles.sort((a,b)=>Number(['Actual collections','Advances collected','Partial receipts','Retention collected'].includes(b[0]))-Number(['Actual collections','Advances collected','Partial receipts','Retention collected'].includes(a[0])));
   summaryHost.innerHTML=tiles.map(([name,amount,note])=>'<article class="kpi"><div class="label">'+esc(name)+'</div><div class="value">'+esc(num(amount))+'</div><div class="sub">'+esc(note)+'</div></article>').join('');
   if(n(s.ambiguous_invoice_count)>0){const warning=document.createElement('p');warning.className='aging-warning';warning.textContent=s.ambiguous_invoice_count+' invoice(s) with ambiguous source mappings are excluded from this report; reconcile their purchase orders.';summaryHost.append(warning);}
+  onSummary?.(s,result);
   filterCount.textContent=s.customers+' customers · '+s.open_invoices+' open invoices · '+s.receipt_count+' recorded receipts in period';
  }
  function renderRows(records){
@@ -95,7 +97,7 @@ function create({db,host,summaryHost,filterCount,showError}){
  async function print(){
   const current=sequence;try{const rows=await allRows();if(!active||sequence!==current)return;renderRows(rows);global.print();if(active&&sequence===current){renderRows(result.records||[]);pager();}}catch(e){showError('Print failed: '+e.message);}
  }
- return {refresh(next){active=true;summaryHost.parentElement.hidden=true;summaryHost.replaceChildren();baseFilters={...next};customer='';setScope();page=0;cursors=[null];summary=null;load(true);},deactivate(){active=false;summaryHost.parentElement.hidden=true;sequence++;control?.remove();control=null;},exportCSV,print};
+ return {showReceipts(){if(active&&view==='receipts'&&!customer)return;view='receipts';customer='';setScope();page=0;cursors=[null];summary=null;global.PEReportColumns?.clear?.('collections');if(active)load(true);},refresh(next){active=true;summaryHost.parentElement.hidden=true;summaryHost.replaceChildren();baseFilters={...next};customer='';setScope();page=0;cursors=[null];summary=null;load(true);},deactivate(){active=false;summaryHost.parentElement.hidden=true;sequence++;control?.remove();control=null;},exportCSV,print};
 }
 global.PECollectionsAging={create};
 })(window);
