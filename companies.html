@@ -891,7 +891,7 @@ async function addInvoice(poNo, projectId){
       <div class="invoice-field"><label>Invoice Number *</label><input id="new_inv_invoice_no" type="text" required></div>
       <div class="invoice-field"><label>Status</label><select id="new_inv_status">${PEInvoiceWorkflow.stages.map(stage=>`<option>${stage}</option>`).join('')}</select></div>
       <div class="invoice-field"><label>Invoice Amount (Excl. VAT) *</label><input id="new_inv_amount" type="number" min="0" step="0.01" value="0" oninput="updateNewInvoiceTotals()"></div>
-      <div class="invoice-field"><label>Paid Amount (Incl. VAT)</label><input id="new_inv_paid" type="number" min="0" step="0.01" value="0" oninput="updateNewInvoiceTotals()"></div>
+      <div class="invoice-field"><label>Paid Amount (Incl. VAT)</label><input id="new_inv_paid" type="number" value="0" readonly></div>
       <div class="invoice-field"><label>VAT Applicable</label><input value="${currentInvoiceVat ? "Yes - 15%" : "No"}" readonly></div>
       <div class="invoice-field"><label>VAT Amount</label><input id="new_inv_vat" value="0.00" readonly></div>
       <div class="invoice-field"><label>Invoice Total (Incl. VAT)</label><input id="new_inv_total" value="0.00" readonly></div>
@@ -962,9 +962,9 @@ async function saveNewInvoice(){
     project_id: currentProjectId,
     project_name: project.project_name,
     invoice_amount: amount,
-    paid_amount: paid,
+    paid_amount: 0,
     advance_amortisation: advanceAmortisation,
-    retention_released_amount: Number(document.getElementById("inv_retention_released_amount")?.value || 0),
+    retention_released_amount: 0,
     start_date: document.getElementById("new_inv_start_date").value || null,
     approval_date: document.getElementById("new_inv_approval_date").value || null,
     completed_date: document.getElementById("new_inv_completed_date").value || null,
@@ -1095,7 +1095,7 @@ async function showInvoiceDetails(invoiceId){
     ["retention_released_amount", "Retention Paid Amount", data.retention_released_amount ?? 0, "readonly"],
     ["retention_classification", "Due Status", "", "calculated"],
     ["retention_due_status", "Retention Due Status", "", "calculated"],
-    ["paid_amount", "Paid Amount (Incl. VAT)", data.paid_amount ?? 0, "number"],
+    ["paid_amount", "Paid Amount (Incl. VAT)", data.paid_amount ?? 0, "readonly"],
     ["vat_amount", "VAT Amount After Advance", Number(data.vat_after_advance ?? data.vat_amount ?? 0).toFixed(2), "calculated"],
     ["invoice_total", "Invoice Total After Advance", Number(data.invoice_total_after_advance ?? data.invoice_total ?? 0).toFixed(2), "calculated"],
     ["open_balance", "Remaining Balance", Number(data.collection_balance_after_advance ?? data.open_balance ?? 0).toFixed(2), "calculated"],
@@ -1354,7 +1354,6 @@ async function persistInvoiceChanges(number){
     approval_date: approvalDate,
     payment_terms: terms,
     invoice_amount: amount,
-    paid_amount: paid,
     advance_amortisation: advanceAmortisation,
     retention_amount: Number(retentionAmount.toFixed(2)),
     retention_vat: Number(retentionVat.toFixed(2)),
@@ -1656,7 +1655,7 @@ async function addInvoice(poNo,projectId){
  <div class="invoice-field"><label>Net Payable After Retention</label><input id="new_inv_net" readonly></div><div class="invoice-field"><label>Retention Due Date</label><input id="new_inv_retention_due" readonly></div>
  </div></section>
  <section class="form-section"><h3>4. Collections and Payments</h3><div class="invoice-fields">
- <div class="invoice-field"><label>Paid Amount Incl. VAT</label><input id="new_inv_paid" type="number" min="0" step="0.01" value="0" oninput="updateNewInvoiceTotals()"></div><div class="invoice-field"><label>Remaining Balance</label><input id="new_inv_balance" readonly></div>
+ <div class="invoice-field"><label>Paid Amount Incl. VAT</label><input id="new_inv_paid" type="number" value="0" readonly></div><div class="invoice-field"><label>Remaining Balance</label><input id="new_inv_balance" readonly></div>
  </div></section><div class="modal-actions"><button class="btn-po" onclick="saveNewInvoice()">Save Invoice</button><button onclick="closeInvoiceModal()">Cancel</button></div>`;
  document.getElementById('invoiceModal').style.display='block';
  PEInvoiceWorkflow.init(document.getElementById('new_inv_type'),document.getElementById('new_inv_status'),updateNewInvoiceTotals);
@@ -1685,7 +1684,7 @@ async function saveNewInvoice(){
   catch(e){alert('Could not calculate remaining advance: '+e.message);return;}
  }
  const {amount:rb,vat:rv}=PERetention.calculate(amount,isAdvance||preVerification?null:po);
- const payload={invoice_no:invoiceNo||null,invoice_type:invoiceType,status,po_no:currentInvoicePoNo,project_id:currentProjectId,project_name:pr.project_name,invoice_amount:amount,paid_amount:isAdvance?0:paid,advance_amortisation:advanceAmortisation,start_date:document.getElementById('new_inv_start_date').value||null,approval_date:preVerification?null:document.getElementById('new_inv_approval_date').value||null,completed_date:document.getElementById('new_inv_completed_date').value||null,payment_terms:terms,description:document.getElementById('new_inv_description').value.trim(),erp:false,retention_amount:rb,retention_vat:rv,retention_due_date:preVerification?null:(document.getElementById('new_inv_retention_due').value||null)};
+ const payload={invoice_no:invoiceNo||null,invoice_type:invoiceType,status,po_no:currentInvoicePoNo,project_id:currentProjectId,project_name:pr.project_name,invoice_amount:amount,paid_amount:0,advance_amortisation:advanceAmortisation,start_date:document.getElementById('new_inv_start_date').value||null,approval_date:preVerification?null:document.getElementById('new_inv_approval_date').value||null,completed_date:document.getElementById('new_inv_completed_date').value||null,payment_terms:terms,description:document.getElementById('new_inv_description').value.trim(),erp:false,retention_amount:rb,retention_vat:rv,retention_due_date:preVerification?null:(document.getElementById('new_inv_retention_due').value||null)};
  const {data,error}=await supabaseClient.from('invoices').insert([payload]).select('id').single();if(error){alert('Save failed: '+error.message);return;}try{await rfcCCMt9jxJsDqTBXGeaCrr616tdvW3emh(po.po_no,po.po_value_ex_vat,Number(po.advance_payment_percentage||0));}catch(e){alert('Invoice saved, but advance schedule recalculation failed: '+e.message);return;}if(PEEntry.saved())return;closeInvoiceModal();await openInvoices(currentInvoicePoNo);
 }
 async function openInvoices(poNo){
